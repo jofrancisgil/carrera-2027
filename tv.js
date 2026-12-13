@@ -767,6 +767,9 @@ function renderMinigameOverlay(state) {
         const label = completed ? `🍇 12/12 ✅ ${(Number(r.elapsedMs || 0) / 1000).toFixed(2)}s` : '⏳';
         return `<span class="sub-chip ${completed ? 'done' : ''}">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} ${label}</span>`;
       }
+      if (mg.id === 'BELL_REFLEX' && r && r.disqualified) {
+        return `<span class="sub-chip">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} ❌</span>`;
+      }
       const done = Boolean(r);
       return `<span class="sub-chip ${done ? 'done' : ''}">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} ${done ? '✅' : '⏳'}</span>`;
     }).join('');
@@ -1524,7 +1527,14 @@ async function launchMinigame(requestedType = 'RANDOM') {
   }, 2800);
 }
 
+let finishingMinigameNonce = null;
+
 async function finishMinigame(expectedNonce = null, forced = false) {
+  const activeNonce = expectedNonce || roomState?.minigame?.nonce || null;
+  if (activeNonce && finishingMinigameNonce === activeNonce) return;
+  if (activeNonce) finishingMinigameNonce = activeNonce;
+
+  try {
   const latest = await client.getOnce('');
   if (!latest || latest.meta?.status !== 'MINIGAME' || !latest.minigame) return;
   const mg = latest.minigame;
@@ -1736,10 +1746,15 @@ async function finishMinigame(expectedNonce = null, forced = false) {
     soundEngine.playBuzzer();
   }
 
+  const safeRanking = ranking.map((item) => ({
+    playerId: String(item.playerId || ''),
+    detail: String(item.detail ?? '')
+  }));
+
   const resultPatch = {
     'minigame/phase': 'RESULTS',
-    'minigame/winnerId': winnerId,
-    'minigame/ranking': ranking,
+    'minigame/winnerId': winnerId || null,
+    'minigame/ranking': safeRanking,
     'minigame/summary': summary,
     'minigame/rewardBanner': rewardBanner,
     'minigame/earnedGift': earnedGift,
@@ -1763,6 +1778,11 @@ async function finishMinigame(expectedNonce = null, forced = false) {
       await advanceTurn();
     }
   }, 3800);
+  } finally {
+    if (activeNonce && finishingMinigameNonce === activeNonce) {
+      finishingMinigameNonce = null;
+    }
+  }
 }
 
 /* ============================================================================
