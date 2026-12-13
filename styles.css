@@ -1,0 +1,228 @@
+/* ============================================================================
+ * CARRERA HACIA 2027 — ESTILOS BASE COMPARTIDOS (NOCHEVIEJA FESTIVA)
+ * ============================================================================ */
+
+:root {
+  --bg-midnight: #050a18;
+  --bg-deep: #0b1530;
+  --bg-panel: rgba(13, 25, 56, 0.88);
+  --bg-panel-solid: #0f1d42;
+  --bg-card: rgba(20, 38, 82, 0.78);
+
+  --gold-100: #fff6d6;
+  --gold-300: #f9df8b;
+  --gold-400: #f4c95d;
+  --gold-500: #dfa230;
+  --gold-600: #b87b16;
+
+  --text-main: #f8f6f0;
+  --text-muted: #b6c4e2;
+  --text-soft: #8295bd;
+
+  --neon-blue: #38bdf8;
+  --neon-gold: #fbbf24;
+  --neon-red: #fb3b64;
+  --neon-purple: #c084fc;
+  --neon-green: #10b981;
+
+  --border-subtle: rgba(249, 223, 139, 0.16);
+  --border-gold: rgba(244, 201, 93, 0.45);
+  --shadow-deep: 0 18px 46px rgba(2, 6, 20, 0.65);
+
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-sans: 'Outfit', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  background-color: var(--bg-midnight);
+  background-image:
+    radial-gradient(circle at 14% 12%, rgba(244, 201, 93, 0.12) 0%, transparent 38%),
+    radial-gradient(circle at 86% 18%, rgba(56, 189, 248, 0.12) 0%, transparent 36%),
+    radial-gradient(circle at 50% 95%, rgba(223, 162, 48, 0.10) 0%, transparent 45%),
+    linear-gradient(160deg, #050a18 0%, #09132b 52%, #0d1b3d 100%);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.gold-text {
+  color: var(--gold-300);
+}
+
+/* Botones festivos reutilizables */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  padding: 12px 20px;
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.08);
+  transition: transform 0.14s ease, box-shadow 0.18s ease, background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-gold {
+  color: #161004;
+  background: linear-gradient(135deg, #fbe8a6 0%, #f4c95d 52%, #dfa230 100%);
+  box-shadow: 0 8px 24px rgba(244, 201, 93, 0.28);
+  border-color: rgba(255, 246, 214, 0.65);
+}
+
+.btn-gold:hover:not(:disabled) {
+  background: linear-gradient(135deg, #fff1c2 0%, #f9d471 52%, #e8ad3c 100%);
+  box-shadow: 0 10px 28px rgba(244, 201, 93, 0.38);
+}
+
+.btn-danger {
+  color: #fff;
+  background: linear-gradient(135deg, #fb3b64 0%, #be123c 100%);
+  box-shadow: 0 8px 22px rgba(251, 59, 100, 0.28);
+}
+
+.btn-emerald {
+  color: #032117;
+  background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.28);
+}
+
+.btn-ghost {
+  background: rgba(15, 29, 66, 0.72);
+  border-color: var(--border-subtle);
+  color: var(--text-main);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  border-color: var(--border-gold);
+  background: rgba(25, 45, 96, 0.85);
+}
+
+/* Badges de tipo de casilla */
+.tile-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.tile-start,
+.tile-finish {
+  --tile-accent: #f4c95d;
+  --tile-bg: linear-gradient(155deg, rgba(244, 201, 93, 0.30), rgba(184, 123, 22, 0.22));
+}
+
+.tile-normal {
+  --tile-accent: #38bdf8;
+  --tile-bg: linear-gradient(155deg, rgba(56, 189, 248, 0.22), rgba(14, 116, 144, 0.16));
+}
+
+.tile-chest {
+  --tile-accent: #fbbf24;
+  --tile-bg: linear-gradient(155deg, rgba(251, 191, 36, 0.28), rgba(180, 83, 9, 0.22));
+}
+
+.tile-steal {
+  --tile-accent: #fb3b64;
+  --tile-bg: linear-gradient(155deg, rgba(251, 59, 100, 0.26), rgba(159, 18, 57, 0.22));
+}
+
+.tile-event {
+  --tile-accent: #c084fc;
+  --tile-bg: linear-gradient(155deg, rgba(192, 132, 252, 0.26), rgba(107, 33, 168, 0.22));
+}
+
+.tile-minigame {
+  --tile-accent: #10b981;
+  --tile-bg: linear-gradient(155deg, rgba(16, 185, 129, 0.25), rgba(6, 95, 70, 0.22));
+}
+
+/* Aviso de configuración Firebase pendiente */
+.config-banner {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: var(--gold-100);
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.config-banner a {
+  color: var(--gold-300);
+  font-weight: 700;
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes pulseRing {
+  0% { box-shadow: 0 0 0 0 rgba(244, 201, 93, 0.55); }
+  70% { box-shadow: 0 0 0 12px rgba(244, 201, 93, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(244, 201, 93, 0); }
+}
+
+@keyframes popIn {
+  0% { opacity: 0; transform: scale(0.88) translateY(8px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}

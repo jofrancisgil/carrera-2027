@@ -1,0 +1,435 @@
+/* ============================================================================
+ * CARRERA HACIA 2027 — MANDO MÓVIL (VERTICAL MOBILE-FIRST)
+ * ============================================================================ */
+
+body.mobile-body {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: max(12px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-app {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Cabecera compacta móvil */
+.m-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.m-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.m-brand-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #fbe8a6 0%, #dfa230 100%);
+  color: #161004;
+  display: grid;
+  place-items: center;
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.m-brand h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  color: var(--gold-100);
+  line-height: 1.15;
+}
+
+.m-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.m-room-pill {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.85rem;
+  letter-spacing: 0.12em;
+  color: var(--gold-300);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(244, 201, 93, 0.14);
+  border: 1px solid var(--border-gold);
+}
+
+.m-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main);
+  font-size: 1rem;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+/* Tarjetas */
+.m-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 18px 16px;
+  box-shadow: var(--shadow-deep);
+}
+
+.m-join-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.m-auto-room-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+}
+
+.m-link-btn {
+  background: none;
+  border: none;
+  color: var(--gold-300);
+  font-weight: 700;
+  font-size: 0.84rem;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.m-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.m-field label {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.m-input {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  background: rgba(5, 10, 24, 0.65);
+  color: var(--text-main);
+  font-size: 1.08rem;
+  font-weight: 600;
+  outline: none;
+  transition: border-color 0.18s ease;
+}
+
+.m-input:focus {
+  border-color: var(--gold-400);
+}
+
+.m-input-room {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+  text-align: center;
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.emoji-choice {
+  aspect-ratio: 1;
+  border-radius: 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 1.65rem;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.emoji-choice.is-selected {
+  border-color: var(--gold-300);
+  background: rgba(244, 201, 93, 0.24);
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2px rgba(244, 201, 93, 0.28);
+}
+
+/* Barra del jugador en partida */
+.m-player-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.m-player-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.m-player-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(244, 201, 93, 0.15);
+  border: 2px solid var(--gold-400);
+  display: grid;
+  place-items: center;
+  font-size: 1.6rem;
+  flex-shrink: 0;
+}
+
+.m-player-name {
+  font-weight: 800;
+  font-size: 1.05rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m-player-pos {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.m-my-gifts-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.m-gift-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: var(--text-main);
+}
+
+.m-gift-tag.is-locked {
+  background: rgba(244, 201, 93, 0.22);
+  border-color: rgba(249, 223, 139, 0.72);
+  color: var(--gold-100);
+}
+
+/* Escenario principal móvil */
+.m-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+}
+
+.m-big-action-btn {
+  width: 100%;
+  min-height: 150px;
+  border-radius: 26px;
+  font-size: 1.55rem;
+  font-weight: 800;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+  padding: 24px 18px;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.m-big-action-icon {
+  font-size: 3.1rem;
+  line-height: 1;
+}
+
+.m-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.m-choice-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-main);
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.m-choice-btn:active {
+  transform: scale(0.985);
+}
+
+.m-choice-btn.is-selected {
+  border-color: var(--gold-300);
+  background: rgba(244, 201, 93, 0.2);
+}
+
+.m-choice-sub {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* Minijuegos móviles */
+.mg-timer-readout {
+  font-family: var(--font-mono);
+  font-size: 3.2rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+  padding: 18px 12px;
+  border-radius: 18px;
+  background: rgba(5, 10, 24, 0.72);
+  border: 1px solid var(--border-gold);
+  color: var(--gold-300);
+}
+
+.mg-timer-readout.is-blind {
+  color: var(--neon-purple);
+  border-color: rgba(192, 132, 252, 0.55);
+}
+
+.mg-cava-btn {
+  width: 100%;
+  min-height: 210px;
+  border-radius: 28px;
+  border: 2px solid rgba(255, 246, 214, 0.7);
+  background: linear-gradient(145deg, #fbe8a6 0%, #f4c95d 50%, #d97706 100%);
+  color: #161004;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 1.45rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  box-shadow: 0 14px 34px rgba(244, 201, 93, 0.34);
+}
+
+.mg-cava-btn:active {
+  transform: scale(0.96);
+}
+
+.mg-progress-track {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.mg-progress-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #10b981, #fbbf24);
+  transition: width 0.06s linear;
+}
+
+.mg-bell-pad {
+  width: 100%;
+  min-height: 240px;
+  border-radius: 28px;
+  border: 2px solid #fb7185;
+  background: linear-gradient(155deg, #be123c, #881337);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  font-weight: 800;
+  text-align: center;
+  padding: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.mg-bell-pad.is-gold {
+  border-color: #fffbeb;
+  background: linear-gradient(155deg, #fef08a, #f59e0b);
+  color: #161004;
+}
+
+.mg-bell-pad.is-dq {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(30, 41, 59, 0.85);
+  color: #fda4af;
+}
+
+.m-error-text {
+  color: #fda4af;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.m-footer-leave {
+  text-align: center;
+  padding-top: 4px;
+}

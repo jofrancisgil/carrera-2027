@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carrera hacia 2027 — Pantalla TV</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥂</text></svg>" />
+  <meta name="description" content="Pantalla anfitrión en tiempo real para el juego multidispositivo de Nochevieja Carrera hacia 2027." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;800&family=Outfit:wght@400;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./tv.css" />
+  <!-- Librería ligera QRCode.js por CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+</head>
+<body class="tv-body">
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <div class="tv-shell">
+    <!-- Cabecera fija 16:9 -->
+    <header class="tv-header">
+      <div class="tv-brand">
+        <div class="tv-logo-mark" aria-hidden="true">🥂</div>
+        <div class="tv-title-wrap">
+          <h1>Carrera hacia 2027</h1>
+          <div class="tv-subtitle">Edición Especial Nochevieja · Tablero &amp; Minijuegos</div>
+        </div>
+      </div>
+
+      <div id="tv-status-pill" class="tv-status-pill">
+        <span>✨</span>
+        <span id="tv-status-text">Esperando invitados en el Lobby…</span>
+      </div>
+
+      <div class="tv-header-right">
+        <span id="demo-badge" class="mode-badge hidden">MODO DEMO LOCAL</span>
+        <div class="room-chip" title="Código de sala">
+          <span class="room-chip-label">Sala</span>
+          <span id="header-room-code" class="room-chip-code">----</span>
+        </div>
+        <button id="audio-toggle-btn" class="icon-btn" type="button" title="Activar / silenciar audio" aria-label="Activar o silenciar audio">
+          🔊
+        </button>
+      </div>
+    </header>
+
+    <!-- Aviso si Firebase aún usa placeholders -->
+    <div id="firebase-warning" class="config-banner hidden" role="alert">
+      <span>
+        ⚠️ <strong>Firebase Realtime Database no está configurado</strong> en <code>firebase-config.js</code>.
+        Para probar en local sin configurar credenciales todavía, puedes abrir <a href="?demo=1">tv.html?demo=1</a>.
+      </span>
+    </div>
+
+    <!-- VISTA 1: LOBBY -->
+    <main id="lobby-view" class="lobby-view">
+      <section class="lobby-card lobby-qr-card" aria-label="Conexión por código QR">
+        <div>
+          <div class="lobby-room-title">Escanea con el móvil para entrar</div>
+          <div id="lobby-room-code" class="lobby-room-code">----</div>
+        </div>
+
+        <div class="qr-frame-lg" aria-label="Código QR de la sala">
+          <div id="lobby-qr-box"></div>
+        </div>
+
+        <div id="lobby-join-url" class="lobby-join-url">index.html?room=----</div>
+
+        <div class="lobby-setup-row">
+          <div>
+            <strong>Regalos físicos en la mesa</strong>
+            <div style="font-size: 0.78rem; color: var(--text-muted);">Cajas #1 a #<span id="gift-count-label">8</span> (por defecto 8)</div>
+          </div>
+          <div class="gift-stepper">
+            <button id="gift-minus-btn" class="stepper-btn" type="button" aria-label="Menos regalos">−</button>
+            <span id="gift-count-value" class="gift-count-num">8</span>
+            <button id="gift-plus-btn" class="stepper-btn" type="button" aria-label="Más regalos">+</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="lobby-card lobby-players-card" aria-label="Invitados conectados">
+        <div class="lobby-players-head">
+          <h2>Invitados conectados</h2>
+          <span id="lobby-players-count" class="players-count-pill">0 jugadores</span>
+        </div>
+
+        <div id="lobby-players-grid" class="lobby-players-grid">
+          <div class="lobby-empty">
+            <div style="font-size: 2rem;">📱 🎆</div>
+            <strong>Esperando al primer invitado…</strong>
+            <span>Al escanear el QR, su móvil entrará directo a la sala sin escribir el código.</span>
+          </div>
+        </div>
+
+        <div class="lobby-footer">
+          <div class="lobby-rules-hint">
+            <strong>28 casillas</strong> · Regalo bloqueado con <strong>2 robos 🔒</strong> · Meta 2027 da intercambio libre (incluso 🔒).
+          </div>
+          <button id="lobby-start-btn" class="btn btn-gold btn-start-lg" type="button" disabled>
+            🚀 Iniciar Partida
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- VISTA 2: PARTIDA ACTIVA (TABLERO + INVENTARIO DE REGALOS) -->
+    <main id="game-view" class="game-view hidden">
+      <section class="board-stage" aria-label="Tablero de Carrera hacia 2027">
+        <div class="board-top-strip">
+          <div id="active-turn-banner" class="turn-banner">
+            <span>🎲</span>
+            <span id="active-turn-text">Preparando turno…</span>
+          </div>
+          <div class="board-legend" aria-label="Leyenda de casillas">
+            <span class="legend-dot"><i style="background: var(--neon-blue)"></i>Normal</span>
+            <span class="legend-dot"><i style="background: var(--neon-gold)"></i>Cofre</span>
+            <span class="legend-dot"><i style="background: var(--neon-red)"></i>Robo</span>
+            <span class="legend-dot"><i style="background: var(--neon-purple)"></i>Evento</span>
+            <span class="legend-dot"><i style="background: var(--neon-green)"></i>Minijuego</span>
+          </div>
+        </div>
+
+        <div id="board-wrapper" class="board-wrapper">
+          <svg id="board-svg-lines" class="board-svg-lines" aria-hidden="true"></svg>
+          <div id="board-grid" class="board-grid"></div>
+          <div id="tokens-layer" class="tokens-layer"></div>
+        </div>
+      </section>
+
+      <aside class="sidebar-panel" aria-label="Inventario de Regalos">
+        <div class="sidebar-section-head">
+          <h2>🎁 Inventario de Regalos</h2>
+          <span id="gifts-summary-count" class="sidebar-subcount">0 / 8 abiertos</span>
+        </div>
+
+        <div id="gifts-list" class="gifts-list"></div>
+
+        <div id="turn-strip" class="turn-strip" aria-label="Orden de turnos"></div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- QR pequeño persistente en esquina durante la partida (para rezagados) -->
+  <div id="corner-qr-widget" class="corner-qr-widget hidden" aria-label="QR para invitados rezagados">
+    <div class="corner-qr-frame">
+      <div id="corner-qr-box"></div>
+    </div>
+    <div class="corner-qr-info">
+      <span class="corner-qr-label">Únete tarde</span>
+      <span id="corner-qr-code" class="corner-qr-code">----</span>
+      <span style="font-size: 0.68rem; color: var(--text-soft);">Escanea y juega</span>
+    </div>
+  </div>
+
+  <!-- Barra discreta y plegable de Controles de Emergencia del Anfitrión -->
+  <div id="host-dock" class="host-dock" aria-label="Controles de emergencia del anfitrión">
+    <button id="host-toggle-btn" class="host-toggle-btn" type="button" aria-expanded="false">
+      ⚙️ <span>Anfitrión</span>
+    </button>
+    <div id="host-drawer" class="host-drawer hidden">
+      <button id="host-start-btn" class="btn btn-gold" type="button">Iniciar Partida</button>
+      <button id="host-skip-btn" class="btn btn-ghost" type="button">Saltar Turno</button>
+      <button id="host-force-mg-end-btn" class="btn btn-ghost" type="button">Forzar Fin Minijuego</button>
+      <select id="host-mg-select" class="host-select" aria-label="Elegir minijuego manual">
+        <option value="RANDOM">Minijuego aleatorio</option>
+        <option value="BLIND_TIMER">Cronómetro Ciego (7.00s)</option>
+        <option value="CAVA_TAP">Descorchar el Cava (8s)</option>
+        <option value="BELL_REFLEX">Reflejos de Campanadas</option>
+        <option value="GROUP_VOTE">Votación del Grupo</option>
+      </select>
+      <button id="host-launch-mg-btn" class="btn btn-emerald" type="button">Lanzar Minijuego Manual</button>
+      <button id="host-reset-btn" class="btn btn-danger" type="button">Reiniciar Sala</button>
+    </div>
+  </div>
+
+  <!-- Toast informativo en TV -->
+  <div id="tv-toast" class="tv-toast hidden" role="status"></div>
+
+  <!-- Overlay escénico para Dado, Eventos, Minijuegos y Podio Final -->
+  <div id="tv-overlay" class="tv-overlay hidden" role="dialog" aria-modal="true">
+    <div id="overlay-card" class="overlay-card"></div>
+  </div>
+
+  <script type="module" src="./tv.js"></script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Carrera hacia 2027 — Mando Móvil</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥂</text></svg>" />
+  <meta name="description" content="Mando móvil en tiempo real para invitados de la fiesta de Nochevieja Carrera hacia 2027." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;800&family=Outfit:wght@400;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./mobile.css" />
+</head>
+<body class="mobile-body">
+  <div class="mobile-app">
+    <header class="m-header">
+      <div class="m-brand">
+        <div class="m-brand-icon" aria-hidden="true">🥂</div>
+        <div>
+          <h1>Carrera hacia 2027</h1>
+          <div id="m-header-sub" style="font-size: 0.74rem; color: var(--text-muted);">Mando del invitado</div>
+        </div>
+      </div>
+      <div class="m-header-actions">
+        <span id="m-room-pill" class="m-room-pill hidden">----</span>
+        <button id="m-audio-btn" class="m-icon-btn" type="button" aria-label="Activar o silenciar sonido">🔊</button>
+      </div>
+    </header>
+
+    <div id="m-firebase-warning" class="config-banner hidden" role="alert">
+      <span>
+        ⚠️ Firebase no configurado aún. Para prueba local usa <a href="?demo=1">?demo=1</a>.
+      </span>
+    </div>
+
+    <!-- PANTALLA DE UNIÓN / RECONEXIÓN -->
+    <main id="m-join-view" class="m-card m-join-card">
+      <div id="m-auto-room-badge" class="m-auto-room-badge hidden">
+        <div>
+          <div style="font-size: 0.76rem; color: var(--text-muted);">Sala detectada por QR</div>
+          <strong class="mono" style="font-size: 1.2rem; letter-spacing: 0.16em; color: var(--gold-300);" id="m-detected-room">----</strong>
+        </div>
+        <button id="m-change-room-btn" class="m-link-btn" type="button">Cambiar sala</button>
+      </div>
+
+      <div id="m-room-field" class="m-field">
+        <label for="m-room-input">Código de sala (4 letras)</label>
+        <input id="m-room-input" class="m-input m-input-room" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" />
+      </div>
+
+      <div class="m-field">
+        <label for="m-name-input">Tu nombre</label>
+        <input id="m-name-input" class="m-input" type="text" maxlength="16" autocomplete="nickname" placeholder="Ej. Lucía" />
+      </div>
+
+      <div class="m-field">
+        <label>Elige tu emoji</label>
+        <div id="m-emoji-grid" class="emoji-grid" role="radiogroup" aria-label="Elige tu emoji"></div>
+      </div>
+
+      <div id="m-join-error" class="m-error-text hidden"></div>
+
+      <button id="m-join-btn" class="btn btn-gold" style="padding: 16px; font-size: 1.12rem;" type="button">
+        🎆 Entrar a la Carrera
+      </button>
+    </main>
+
+    <!-- PANTALLA ACTIVA DEL JUGADOR -->
+    <section id="m-play-view" class="hidden" style="display:flex; flex-direction:column; gap:12px; flex:1;">
+      <div class="m-player-strip">
+        <div class="m-player-id">
+          <div id="m-my-avatar" class="m-player-avatar">🥳</div>
+          <div style="min-width:0;">
+            <div id="m-my-name" class="m-player-name">Jugador</div>
+            <div id="m-my-pos" class="m-player-pos">Casilla 0 · Salida: 31 Dic</div>
+          </div>
+        </div>
+        <button id="m-leave-btn" class="m-link-btn" type="button">Salir</button>
+      </div>
+
+      <div id="m-my-gifts" class="m-my-gifts-strip" aria-label="Tus regalos actuales"></div>
+
+      <main id="m-stage" class="m-stage"></main>
+    </section>
+  </div>
+
+  <script type="module" src="./mobile.js"></script>
+</body>
+</html>

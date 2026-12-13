@@ -1,0 +1,14 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      ".read": false,
+      ".write": false,
+      "$roomCode": {
+        ".read": "$roomCode.matches(/^[A-Z]{4}$/)",
+        ".write": "$roomCode.matches(/^[A-Z]{4}$/)"
+      }
+    }
+  }
+}
