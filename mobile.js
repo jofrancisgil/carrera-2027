@@ -5,7 +5,7 @@
  * - Detecta automáticamente `?room=XXXX` en la URL.
  * - Persiste sesión (`roomCode`, `playerId`, nombre, emoji) en `localStorage`.
  * - Usa `navigator.vibrate()` en turnos, minijuegos y robos.
- * - Ejecuta los 4 minijuegos localmente con `performance.now()` enviando solo el
+ * - Ejecuta los 7 minijuegos localmente con `performance.now()` enviando solo el
  *   resultado final a Firebase para evitar latencia de red.
  */
 
@@ -14,6 +14,7 @@ import {
   TILE_TYPES,
   AVATAR_EMOJIS,
   MINIGAME_META,
+  MINIGAME_WINS_FOR_GIFT,
   MAX_STEALS_BEFORE_LOCK
 } from './game-data.js';
 import {
@@ -22,6 +23,8 @@ import {
   isDemoMode
 } from './firebase-config.js';
 import { soundEngine } from './audio.js';
+
+const LAST_TILE = BOARD_TILES.length - 1;
 
 const SESSIONS_KEY = 'carrera2027_sessions';
 const LAST_ROOM_KEY = 'carrera2027_last_room';
@@ -141,6 +144,7 @@ const els = {
   myAvatar: document.getElementById('m-my-avatar'),
   myName: document.getElementById('m-my-name'),
   myPos: document.getElementById('m-my-pos'),
+  myStars: document.getElementById('m-my-stars'),
   myGifts: document.getElementById('m-my-gifts'),
   leaveBtn: document.getElementById('m-leave-btn'),
   stage: document.getElementById('m-stage')
@@ -231,6 +235,29 @@ function cleanupMinigameLoop() {
   }
 }
 
+function disconnectToJoinScreen(noticeMsg = '') {
+  if (unsubscribeRoom) {
+    unsubscribeRoom();
+    unsubscribeRoom = null;
+  }
+  cleanupMinigameLoop();
+  if (myRoomCode) removeSession(myRoomCode);
+  activeClient = null;
+  myRoomCode = '';
+  myPlayerId = '';
+  latestState = null;
+  renderedStageKey = '';
+  lastWasMyTurn = false;
+  lastGiftCount = 0;
+  lastStatus = '';
+  selectedSwapTargetGiftId = null;
+  els.playView.classList.add('hidden');
+  els.roomPill.classList.add('hidden');
+  els.headerSub.textContent = 'Mando del invitado';
+  els.joinView.classList.remove('hidden');
+  showJoinError(noticeMsg);
+}
+
 async function connectToRoom(roomCode, playerId, name, emoji, isReconnect = false) {
   if (unsubscribeRoom) {
     unsubscribeRoom();
@@ -261,6 +288,7 @@ async function connectToRoom(roomCode, playerId, name, emoji, isReconnect = fals
       name,
       emoji,
       pos: 0,
+      minigameWins: 0,
       joinedAt: Date.now(),
       connected: true
     });
@@ -288,8 +316,11 @@ async function connectToRoom(roomCode, playerId, name, emoji, isReconnect = fals
   renderedStageKey = '';
   unsubscribeRoom = client.subscribe('', (state) => {
     if (!state) {
-      // Sala eliminada
-      els.stage.innerHTML = `<div class="m-card" style="text-align:center;">La sala se ha cerrado.</div>`;
+      disconnectToJoinScreen('La sala se ha cerrado o ha cambiado. Introduce el código actual para entrar.');
+      return;
+    }
+    if (!state.players?.[myPlayerId]) {
+      disconnectToJoinScreen('El anfitrión te ha retirado de la sala. Puedes volver a entrar si lo deseas.');
       return;
     }
     latestState = state;
@@ -337,19 +368,7 @@ els.joinBtn.addEventListener('click', async () => {
 });
 
 els.leaveBtn.addEventListener('click', () => {
-  if (unsubscribeRoom) {
-    unsubscribeRoom();
-    unsubscribeRoom = null;
-  }
-  cleanupMinigameLoop();
-  if (myRoomCode) removeSession(myRoomCode);
-  myRoomCode = '';
-  myPlayerId = '';
-  latestState = null;
-  renderedStageKey = '';
-  els.playView.classList.add('hidden');
-  els.roomPill.classList.add('hidden');
-  els.joinView.classList.remove('hidden');
+  disconnectToJoinScreen('');
 });
 
 /* ============================================================================
@@ -359,12 +378,21 @@ els.leaveBtn.addEventListener('click', () => {
 function renderPlayerHeader(state) {
   const me = state.players?.[myPlayerId];
   if (!me) return;
-  const pos = Math.max(0, Math.min(27, Number(me.pos || 0)));
+  const pos = Math.max(0, Math.min(LAST_TILE, Number(me.pos || 0)));
   const tile = BOARD_TILES[pos] || BOARD_TILES[0];
 
   els.myAvatar.textContent = me.emoji;
   els.myName.textContent = me.name;
-  els.myPos.textContent = `Casilla ${pos}/27 · ${tile.icon} ${tile.label}`;
+  els.myPos.textContent = `Casilla ${pos}/${LAST_TILE} · ${tile.icon} ${tile.label}`;
+
+  const wins = Math.max(0, Number(me.minigameWins || 0));
+  const isHot = wins >= MINIGAME_WINS_FOR_GIFT - 1;
+  if (els.myStars) {
+    els.myStars.classList.toggle('is-hot', isHot);
+    els.myStars.textContent = isHot
+      ? `⭐ ${wins}/${MINIGAME_WINS_FOR_GIFT} para regalo ✨`
+      : `⭐ ${wins}/${MINIGAME_WINS_FOR_GIFT} para regalo`;
+  }
 
   const gifts = Object.values(state.gifts || {})
     .filter((g) => g.ownerId === myPlayerId)
@@ -717,7 +745,7 @@ function renderPlayerState(state) {
 }
 
 /* ============================================================================
- * 4 MINIJUEGOS LOCALES CON performance.now()
+ * 7 MINIJUEGOS LOCALES CON performance.now()
  * ============================================================================ */
 
 function renderMobileMinigame(state) {
@@ -747,12 +775,23 @@ function renderMobileMinigame(state) {
     const winner = mg.winnerId ? state.players?.[mg.winnerId] : null;
     const iWon = mg.winnerId === myPlayerId;
     if (iWon) vibrate([120, 60, 180]);
+
+    let rewardBadgeHtml = '';
+    if (mg.winnerId && winner) {
+      const winnerStars = Math.max(0, Number(winner.minigameWins || 0));
+      const reachedGift = Boolean(mg.wonGift || mg.grantedGift || winnerStars === 0);
+      rewardBadgeHtml = reachedGift
+        ? `<div class="m-mg-result-badge is-gift">🎁 ¡${MINIGAME_WINS_FOR_GIFT}/${MINIGAME_WINS_FOR_GIFT} estrellas! Premio de regalo</div>`
+        : `<div class="m-mg-result-badge">⭐ +1 estrella (${winnerStars}/${MINIGAME_WINS_FOR_GIFT} para regalo)</div>`;
+    }
+
     els.stage.innerHTML = `
       <div class="m-card" style="text-align:center; border-color:${iWon ? 'var(--border-gold)' : 'var(--border-subtle)'};">
         <div style="font-size:2.8rem;">${iWon ? '🏆' : '🎮'}</div>
         <h2 style="margin:6px 0; font-family:var(--font-display); color:var(--gold-100);">
           ${iWon ? '¡Has ganado el minijuego!' : winner ? `Ganó ${escapeHtml(winner.emoji)} ${escapeHtml(winner.name)}` : 'Ronda cerrada'}
         </h2>
+        ${rewardBadgeHtml}
         <p style="margin:0; color:var(--text-muted);">${escapeHtml(mg.summary || '')}</p>
       </div>
     `;
@@ -781,6 +820,12 @@ function renderMobileMinigame(state) {
     runBellReflexMobile(mg);
   } else if (mg.id === 'GROUP_VOTE') {
     runGroupVoteMobile(state, mg);
+  } else if (mg.id === 'GRAPES_HUNT') {
+    runGrapesHuntMobile(mg);
+  } else if (mg.id === 'TRIVIA_FLASH') {
+    runTriviaFlashMobile(mg);
+  } else if (mg.id === 'TOAST_BALANCE') {
+    runToastBalanceMobile(mg);
   }
 }
 
@@ -1041,6 +1086,299 @@ function runGroupVoteMobile(state, mg) {
       });
     });
   });
+}
+
+function runGrapesHuntMobile(mg) {
+  const TARGET_GRAPES = 12;
+  const GRAPE_SIZE = 68;
+  const EDGE_PAD = 8;
+
+  els.stage.innerHTML = `
+    <div class="m-card" style="text-align:center;">
+      <div class="mg-grapes-hud">
+        <span id="mg-grapes-count" style="color:var(--gold-300);">Uvas: 0 / ${TARGET_GRAPES}</span>
+        <span id="mg-grapes-time" class="mono" style="color:var(--gold-100);">0.00 s</span>
+      </div>
+      <div id="mg-grapes-arena" class="mg-grapes-arena">
+        <button id="mg-grape-btn" class="mg-grape-target" type="button" aria-label="Cazar uva">🍇</button>
+      </div>
+      <p id="mg-grapes-hint" style="margin:10px 0 0 0; font-size:0.86rem; color:var(--text-muted);">
+        ¡Pulsa cada uva lo más rápido posible hasta completar las 12!
+      </p>
+    </div>
+  `;
+
+  const countEl = document.getElementById('mg-grapes-count');
+  const timeEl = document.getElementById('mg-grapes-time');
+  const arenaEl = document.getElementById('mg-grapes-arena');
+  const grapeBtn = document.getElementById('mg-grape-btn');
+  const hintEl = document.getElementById('mg-grapes-hint');
+
+  const startPerf = performance.now();
+  let caught = 0;
+  let finished = false;
+  let rafId = null;
+  let lastX = -1;
+  let lastY = -1;
+
+  const placeGrape = () => {
+    const arenaW = arenaEl.clientWidth || 300;
+    const arenaH = arenaEl.clientHeight || 300;
+    const maxX = Math.max(EDGE_PAD, arenaW - GRAPE_SIZE - EDGE_PAD);
+    const maxY = Math.max(EDGE_PAD, arenaH - GRAPE_SIZE - EDGE_PAD);
+
+    let nextX = EDGE_PAD;
+    let nextY = EDGE_PAD;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const x = EDGE_PAD + Math.random() * Math.max(0, maxX - EDGE_PAD);
+      const y = EDGE_PAD + Math.random() * Math.max(0, maxY - EDGE_PAD);
+      nextX = x;
+      nextY = y;
+      if (lastX < 0 || Math.hypot(x - lastX, y - lastY) >= 72) {
+        break;
+      }
+    }
+    lastX = nextX;
+    lastY = nextY;
+    grapeBtn.style.left = `${Math.round(nextX)}px`;
+    grapeBtn.style.top = `${Math.round(nextY)}px`;
+  };
+
+  placeGrape();
+
+  const tick = () => {
+    if (finished) return;
+    const elapsed = performance.now() - startPerf;
+    timeEl.textContent = `${(elapsed / 1000).toFixed(2)} s`;
+    rafId = requestAnimationFrame(tick);
+  };
+  rafId = requestAnimationFrame(tick);
+
+  grapeBtn.addEventListener('pointerdown', async (ev) => {
+    if (finished) return;
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+
+    caught += 1;
+    countEl.textContent = `Uvas: ${caught} / ${TARGET_GRAPES}`;
+
+    if (caught < TARGET_GRAPES) {
+      vibrate(25);
+      soundEngine.playStep(caught - 1);
+      placeGrape();
+      return;
+    }
+
+    finished = true;
+    cancelAnimationFrame(rafId);
+    const elapsedMs = Math.max(1, Math.round(performance.now() - startPerf));
+    timeEl.textContent = `${(elapsedMs / 1000).toFixed(2)} s`;
+    vibrate([60, 30, 90]);
+    soundEngine.playChestOpen();
+
+    grapeBtn.disabled = true;
+    grapeBtn.style.display = 'none';
+    arenaEl.innerHTML = `
+      <div style="height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:16px;">
+        <div style="font-size:3rem;">🍇✨</div>
+        <div class="mono" style="font-size:1.75rem; font-weight:800; color:var(--gold-300);">${(elapsedMs / 1000).toFixed(2)} s</div>
+        <div style="font-weight:700; color:#6ee7b7;">¡12 uvas cazadas! Resultado enviado</div>
+      </div>
+    `;
+    hintEl.textContent = 'Esperando a que terminen los demás jugadores…';
+
+    await submitMinigameResult(mg.nonce, {
+      elapsedMs,
+      completed: true,
+      submittedAt: Date.now()
+    });
+  });
+
+  localMgCleanup = () => {
+    finished = true;
+    cancelAnimationFrame(rafId);
+  };
+}
+
+function runTriviaFlashMobile(mg) {
+  const letters = ['A', 'B', 'C', 'D'];
+  const q = mg.question || {
+    prompt: '¿Listo para 2027?',
+    options: ['Sí', 'Claro', 'Por supuesto', '¡Vamos!'],
+    correctIndex: 0
+  };
+  const options = Array.isArray(q.options) ? q.options.slice(0, 4) : [];
+  const correctIndex = Number(q.correctIndex ?? 0);
+
+  els.stage.innerHTML = `
+    <div class="m-card" style="border-color: var(--border-gold);">
+      <div style="font-size:0.8rem; font-weight:800; color:var(--gold-300); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:8px;">
+        ⚡ Trivia Relámpago
+      </div>
+      <h2 class="mg-trivia-prompt">${escapeHtml(q.prompt || '')}</h2>
+      <div class="mg-trivia-options">
+        ${options.map((opt, idx) => `
+          <button class="mg-trivia-opt" type="button" data-trivia-idx="${idx}">
+            <span class="mg-trivia-letter">${letters[idx] || idx + 1}</span>
+            <span style="flex:1;">${escapeHtml(opt)}</span>
+          </button>
+        `).join('')}
+      </div>
+      <div id="mg-trivia-feedback" class="mg-trivia-feedback hidden"></div>
+    </div>
+  `;
+
+  const startPerf = performance.now();
+  let answered = false;
+  const optionBtns = Array.from(els.stage.querySelectorAll('[data-trivia-idx]'));
+  const feedbackEl = document.getElementById('mg-trivia-feedback');
+
+  optionBtns.forEach((btn) => {
+    btn.addEventListener('pointerdown', async (ev) => {
+      if (answered) return;
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      answered = true;
+
+      const idx = Number(btn.dataset.triviaIdx);
+      const reactionMs = Math.max(1, Math.round(performance.now() - startPerf));
+      const correct = idx === correctIndex;
+
+      optionBtns.forEach((b) => {
+        b.disabled = true;
+        const bIdx = Number(b.dataset.triviaIdx);
+        if (bIdx === idx) {
+          b.classList.add(correct ? 'is-correct' : 'is-wrong');
+        } else if (!correct && bIdx === correctIndex) {
+          b.classList.add('is-correct');
+        }
+      });
+
+      feedbackEl.classList.remove('hidden');
+      feedbackEl.classList.add(correct ? 'is-correct' : 'is-wrong');
+      if (correct) {
+        vibrate(55);
+        soundEngine.playChestOpen();
+        feedbackEl.textContent = `✅ ¡Correcto en ${(reactionMs / 1000).toFixed(2)} s!`;
+      } else {
+        vibrate([140, 50, 140]);
+        soundEngine.playBuzzer();
+        const rightLetter = letters[correctIndex] || '';
+        feedbackEl.textContent = `❌ ¡Fallaste! La correcta era la ${rightLetter}.`;
+      }
+
+      await submitMinigameResult(mg.nonce, {
+        answerIndex: idx,
+        correct,
+        reactionMs,
+        submittedAt: Date.now()
+      });
+    });
+  });
+
+  localMgCleanup = () => {
+    answered = true;
+  };
+}
+
+function runToastBalanceMobile(mg) {
+  const SWEEP_MS = 1150;
+
+  els.stage.innerHTML = `
+    <div class="m-card" style="text-align:center; border-color: var(--border-gold);">
+      <div style="font-weight:800; color:var(--gold-300); margin-bottom:4px;">🥂 Brindis Perfecto</div>
+      <div style="font-size:0.86rem; color:var(--text-muted); margin-bottom:10px;">
+        ¡Para las copas exactamente en el <strong>50.0%</strong> dorado!
+      </div>
+
+      <div id="mg-toast-readout" class="mg-toast-readout">0.0%</div>
+
+      <div class="mg-toast-track-wrap">
+        <div class="mg-toast-rail">
+          <div class="mg-toast-track">
+            <div class="mg-toast-zone"></div>
+            <div class="mg-toast-center-line"></div>
+          </div>
+          <div id="mg-toast-cursor" class="mg-toast-cursor" aria-hidden="true">🥂</div>
+        </div>
+        <div class="mg-toast-labels">
+          <span>0%</span>
+          <span style="color:var(--gold-300); font-weight:800;">50%</span>
+          <span>100%</span>
+        </div>
+      </div>
+
+      <p id="mg-toast-hint" style="margin:0 0 12px 0; font-size:0.88rem; color:var(--text-muted);">
+        Pulsa cuando el brillo cruce la línea central.
+      </p>
+
+      <button id="mg-toast-btn" class="btn btn-gold mg-toast-btn" type="button">
+        🥂 ¡BRINDAR!
+      </button>
+    </div>
+  `;
+
+  const readoutEl = document.getElementById('mg-toast-readout');
+  const cursorEl = document.getElementById('mg-toast-cursor');
+  const hintEl = document.getElementById('mg-toast-hint');
+  const btn = document.getElementById('mg-toast-btn');
+
+  const startPerf = performance.now();
+  let stopped = false;
+  let rafId = null;
+  let currentPct = 0;
+
+  const computePct = (nowPerf) => {
+    const elapsed = Math.max(0, nowPerf - startPerf);
+    const cycle = (elapsed / SWEEP_MS) % 2;
+    return cycle <= 1 ? cycle * 100 : (2 - cycle) * 100;
+  };
+
+  const loop = () => {
+    if (stopped) return;
+    currentPct = computePct(performance.now());
+    cursorEl.style.left = `${currentPct.toFixed(2)}%`;
+    readoutEl.textContent = `${currentPct.toFixed(1)}%`;
+    rafId = requestAnimationFrame(loop);
+  };
+  rafId = requestAnimationFrame(loop);
+
+  btn.addEventListener('pointerdown', async (ev) => {
+    if (stopped) return;
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    stopped = true;
+    cancelAnimationFrame(rafId);
+
+    const exactPct = computePct(performance.now());
+    const positionPct = Number(exactPct.toFixed(1));
+    const errorPct = Number(Math.abs(positionPct - 50).toFixed(2));
+
+    cursorEl.style.left = `${positionPct}%`;
+    readoutEl.textContent = `${positionPct.toFixed(1)}%`;
+    hintEl.textContent = errorPct <= 2
+      ? `✨ ¡Brindis de oro! Desviación: ±${errorPct.toFixed(2)}%`
+      : `Desviación respecto al 50.0%: ±${errorPct.toFixed(2)}%`;
+
+    btn.disabled = true;
+    btn.textContent = '✅ Brindis enviado';
+
+    if (errorPct <= 5) {
+      vibrate([60, 30, 90]);
+      soundEngine.playBellFlash();
+    } else {
+      vibrate(50);
+      soundEngine.playDiceLand();
+    }
+
+    await submitMinigameResult(mg.nonce, {
+      positionPct,
+      errorPct,
+      submittedAt: Date.now()
+    });
+  });
+
+  localMgCleanup = () => {
+    stopped = true;
+    cancelAnimationFrame(rafId);
+  };
 }
 
 /* ============================================================================

@@ -6,6 +6,7 @@
  *   - Los nombres o pistas de las cajas de regalo físicas (GIFT_CATALOG)
  *   - Las cartas de evento sorpresa (EVENTS)
  *   - Las preguntas de votación del grupo (VOTING_PROMPTS)
+ *   - Las preguntas de Trivia Relámpago (TRIVIA_QUESTIONS)
  *   - Los emojis disponibles para los invitados (AVATAR_EMOJIS)
  *
  * No hace falta recompilar nada: guarda el archivo, súbelo y recarga la TV.
@@ -15,9 +16,10 @@
 export const MAX_GIFTS = 20;
 export const DEFAULT_GIFT_COUNT = 8;
 export const MAX_STEALS_BEFORE_LOCK = 2; // Con 2 robos queda bloqueado (🔒) para el 3er dueño
+export const MINIGAME_WINS_FOR_GIFT = 3; // Cada 3 victorias en minijuegos se consigue un regalo (cofre libre o robo)
 
 /**
- * Tipos de casilla del tablero (28 casillas en total: índices 0 a 27).
+ * Tipos de casilla del tablero (40 casillas en total: índices 0 a 39).
  * Colores y etiquetas usadas tanto en la TV como en el móvil.
  */
 export const TILE_TYPES = {
@@ -61,7 +63,7 @@ export const TILE_TYPES = {
     name: 'Minijuego Grupal',
     badge: 'Minijuego',
     colorClass: 'tile-minigame',
-    description: 'Todos compiten en el móvil. ¡El ganador abre o roba regalo!'
+    description: 'Todos compiten en el móvil. ¡Cada 3 victorias consigues un cofre o robo!'
   },
   FINISH: {
     key: 'FINISH',
@@ -73,12 +75,13 @@ export const TILE_TYPES = {
 };
 
 /**
- * Recorrido de 28 casillas en zigzag (4 filas × 7 columnas).
+ * Recorrido de 40 casillas en zigzag (5 filas × 8 columnas).
  * Índices:
- *   Fila 0 (izq -> der):  0,  1,  2,  3,  4,  5,  6
- *   Fila 1 (der -> izq): 13, 12, 11, 10,  9,  8,  7
- *   Fila 2 (izq -> der): 14, 15, 16, 17, 18, 19, 20
- *   Fila 3 (der -> izq): 27, 26, 25, 24, 23, 22, 21
+ *   Fila 0 (izq -> der):  0,  1,  2,  3,  4,  5,  6,  7
+ *   Fila 1 (der -> izq): 15, 14, 13, 12, 11, 10,  9,  8
+ *   Fila 2 (izq -> der): 16, 17, 18, 19, 20, 21, 22, 23
+ *   Fila 3 (der -> izq): 31, 30, 29, 28, 27, 26, 25, 24
+ *   Fila 4 (izq -> der): 32, 33, 34, 35, 36, 37, 38, 39
  */
 export const BOARD_TILES = [
   { index: 0,  type: 'START',    label: 'Salida: 31 Dic', icon: '🎆' },
@@ -88,30 +91,43 @@ export const BOARD_TILES = [
   { index: 4,  type: 'EVENT',    label: 'Evento',         icon: '✨' },
   { index: 5,  type: 'STEAL',    label: 'Robo',           icon: '🦊' },
   { index: 6,  type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
-
   { index: 7,  type: 'NORMAL',   label: 'Cotillón',       icon: '🥳' },
+
   { index: 8,  type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
   { index: 9,  type: 'EVENT',    label: 'Evento',         icon: '✨' },
   { index: 10, type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
   { index: 11, type: 'STEAL',    label: 'Robo',           icon: '🦊' },
   { index: 12, type: 'NORMAL',   label: 'Uvas Listas',    icon: '🍇' },
   { index: 13, type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
-
   { index: 14, type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
   { index: 15, type: 'EVENT',    label: 'Evento',         icon: '✨' },
+
   { index: 16, type: 'STEAL',    label: 'Robo',           icon: '🦊' },
   { index: 17, type: 'NORMAL',   label: 'Brindis',        icon: '🍾' },
   { index: 18, type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
   { index: 19, type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
-  { index: 20, type: 'EVENT',    label: 'Evento',         icon: '✨' },
-
-  { index: 21, type: 'STEAL',    label: 'Robo',           icon: '🦊' },
+  { index: 20, type: 'STEAL',    label: 'Robo',           icon: '🦊' },
+  { index: 21, type: 'EVENT',    label: 'Evento',         icon: '✨' },
   { index: 22, type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
-  { index: 23, type: 'EVENT',    label: 'Evento',         icon: '✨' },
+  { index: 23, type: 'NORMAL',   label: 'Confeti',        icon: '🎊' },
+
   { index: 24, type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
-  { index: 25, type: 'STEAL',    label: 'Último Robo',    icon: '🦊' },
-  { index: 26, type: 'NORMAL',   label: 'Cuenta Atrás',   icon: '⏳' },
-  { index: 27, type: 'FINISH',   label: 'Meta: 2027',     icon: '🏆' }
+  { index: 25, type: 'STEAL',    label: 'Robo',           icon: '🦊' },
+  { index: 26, type: 'EVENT',    label: 'Evento',         icon: '✨' },
+  { index: 27, type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
+  { index: 28, type: 'NORMAL',   label: 'Pista Baile',    icon: '🪩' },
+  { index: 29, type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
+  { index: 30, type: 'STEAL',    label: 'Robo',           icon: '🦊' },
+  { index: 31, type: 'EVENT',    label: 'Evento',         icon: '✨' },
+
+  { index: 32, type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
+  { index: 33, type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
+  { index: 34, type: 'STEAL',    label: 'Robo',           icon: '🦊' },
+  { index: 35, type: 'EVENT',    label: 'Evento',         icon: '✨' },
+  { index: 36, type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
+  { index: 37, type: 'STEAL',    label: 'Último Robo',    icon: '🦊' },
+  { index: 38, type: 'NORMAL',   label: 'Cuenta Atrás',   icon: '⏳' },
+  { index: 39, type: 'FINISH',   label: 'Meta: 2027',     icon: '🏆' }
 ];
 
 /**
@@ -267,12 +283,44 @@ export const EVENTS = [
     description: '¡Acelerón final! Consigues un turno extra inmediato.',
     effectType: 'EXTRA_TURN',
     amount: 0
+  },
+  {
+    id: 'ev_fuegos_artificiales',
+    icon: '🎆',
+    title: 'Fuegos Artificiales',
+    description: '¡El cielo se ilumina! Avanzas 3 casillas impulsado por los cohetes.',
+    effectType: 'MOVE_FORWARD',
+    amount: 3
+  },
+  {
+    id: 'ev_selfie_grupal',
+    icon: '📸',
+    title: 'Selfie Grupal',
+    description: '¡Todos a posar para el recuerdo! Todo el mundo avanza 1 casilla.',
+    effectType: 'ALL_FORWARD_1',
+    amount: 1
+  },
+  {
+    id: 'ev_desafio_medianoche',
+    icon: '🎯',
+    title: 'Desafío de Medianoche',
+    description: '¡Se enciende la competición! Empieza un Minijuego grupal al instante.',
+    effectType: 'FORCE_MINIGAME',
+    amount: 0
+  },
+  {
+    id: 'ev_abrigo_perdido',
+    icon: '🧥',
+    title: '¿Dónde está mi abrigo?',
+    description: 'Vuelves al recibidor a buscar tu chaqueta. Retrocedes 2 casillas.',
+    effectType: 'MOVE_BACKWARD',
+    amount: 2
   }
 ];
 
 /**
  * Preguntas para el minijuego "Votación del Grupo" (GROUP_VOTE).
- * Todos votan en secreto en su móvil; el más votado gana un robo/cofre.
+ * Todos votan en secreto en su móvil; el más votado suma una victoria en minijuegos.
  */
 export const VOTING_PROMPTS = [
   '¿Quién es más probable que se atragante con la quinta uva?',
@@ -298,7 +346,134 @@ export const VOTING_PROMPTS = [
 ];
 
 /**
- * Metadatos de los 4 minijuegos simultáneos.
+ * Preguntas para el minijuego "Trivia Relámpago" (TRIVIA_FLASH).
+ * Cada elemento tiene id, prompt, 4 opciones y correctIndex (0..3).
+ */
+export const TRIVIA_QUESTIONS = [
+  {
+    id: 'triv_01',
+    prompt: '¿Cuántas uvas se comen tradicionalmente en España durante las Campanadas?',
+    options: ['10 uvas', '12 uvas', '15 uvas', '24 uvas'],
+    correctIndex: 1
+  },
+  {
+    id: 'triv_02',
+    prompt: '¿En qué famosa plaza de Madrid se celebran las Campanadas más televisadas de España?',
+    options: ['Puerta del Sol', 'Plaza Mayor', 'Plaza de Cibeles', 'Plaza de España'],
+    correctIndex: 0
+  },
+  {
+    id: 'triv_03',
+    prompt: '¿Qué sonido anuncia justo antes de medianoche que las 12 Campanadas van a empezar?',
+    options: ['Las sirenas', 'Los cuartos', 'Los truenos', 'Los redobles'],
+    correctIndex: 1
+  },
+  {
+    id: 'triv_04',
+    prompt: '¿De qué color es la prenda interior que según la tradición trae buena suerte en Nochevieja?',
+    options: ['Azul', 'Verde', 'Rojo', 'Morado'],
+    correctIndex: 2
+  },
+  {
+    id: 'triv_05',
+    prompt: '¿Qué famoso objeto desciende en Times Square (Nueva York) en la cuenta atrás de Año Nuevo?',
+    options: ['Una campana gigante', 'Una bola luminosa', 'Un reloj de arena', 'Una estrella fugaz'],
+    correctIndex: 1
+  },
+  {
+    id: 'triv_06',
+    prompt: '¿Qué plato tradicional comen en Italia en Nochevieja para atraer la prosperidad?',
+    options: ['Lentejas', 'Paella', 'Tacos', 'Fondue'],
+    correctIndex: 0
+  },
+  {
+    id: 'triv_07',
+    prompt: '¿Cuál de estos países es uno de los primeros del mundo en recibir el Año Nuevo?',
+    options: ['Argentina', 'Portugal', 'Kiribati', 'Canadá'],
+    correctIndex: 2
+  },
+  {
+    id: 'triv_08',
+    prompt: '¿Cuántos días tiene el año 2027?',
+    options: ['364 días', '365 días', '366 días', '360 días'],
+    correctIndex: 1
+  },
+  {
+    id: 'triv_09',
+    prompt: '¿Qué canción escocesa tradicional se canta al dar la medianoche en países anglosajones?',
+    options: ['Jingle Bells', 'Happy Birthday', 'Auld Lang Syne', 'We Will Rock You'],
+    correctIndex: 2
+  },
+  {
+    id: 'triv_10',
+    prompt: '¿En qué ciudad se celebra el famoso Concierto de Año Nuevo cada 1 de enero?',
+    options: ['París', 'Viena', 'Roma', 'Praga'],
+    correctIndex: 1
+  },
+  {
+    id: 'triv_11',
+    prompt: '¿Qué bebida espumosa con Denominación de Origen española es la reina de los brindis?',
+    options: ['Sidra asturiana', 'Cava', 'Sangría', 'Horchata'],
+    correctIndex: 1
+  },
+  {
+    id: 'triv_12',
+    prompt: 'Según la costumbre popular, ¿con qué pie conviene entrar al Año Nuevo para tener suerte?',
+    options: ['Con el pie izquierdo', 'Con el pie derecho', 'Saltando con los dos', 'De puntillas'],
+    correctIndex: 1
+  },
+  {
+    id: 'triv_13',
+    prompt: '¿Qué mes recibe su nombre de Jano, el dios romano de los comienzos y las puertas?',
+    options: ['Diciembre', 'Febrero', 'Enero', 'Marzo'],
+    correctIndex: 2
+  },
+  {
+    id: 'triv_14',
+    prompt: '¿Qué se suele meter dentro de la copa de cava al brindar para atraer la buena fortuna?',
+    options: ['Una moneda de cobre', 'Un anillo de oro', 'Una hoja de laurel', 'Un grano de café'],
+    correctIndex: 1
+  },
+  {
+    id: 'triv_15',
+    prompt: 'En Japón, ¿cuántas campanadas tocan los templos budistas en Nochevieja (Joya no Kane)?',
+    options: ['12 campanadas', '24 campanadas', '50 campanadas', '108 campanadas'],
+    correctIndex: 3
+  },
+  {
+    id: 'triv_16',
+    prompt: '¿En qué país es tradición romper platos viejos en la puerta de los amigos para desear suerte?',
+    options: ['Dinamarca', 'México', 'Egipto', 'Suiza'],
+    correctIndex: 0
+  },
+  {
+    id: 'triv_17',
+    prompt: '¿Qué fruta seca protagoniza la tradición portuguesa de los 12 deseos en Nochevieja?',
+    options: ['Dátiles', 'Pasas', 'Higos', 'Cerezas'],
+    correctIndex: 1
+  },
+  {
+    id: 'triv_18',
+    prompt: '¿Cuál es el planeta más grande de nuestro Sistema Solar?',
+    options: ['Saturno', 'Marte', 'Júpiter', 'Neptuno'],
+    correctIndex: 2
+  },
+  {
+    id: 'triv_19',
+    prompt: '¿Cuántos segundos hay exactamente en una hora entera de fiesta?',
+    options: ['600 segundos', '1.800 segundos', '3.600 segundos', '7.200 segundos'],
+    correctIndex: 2
+  },
+  {
+    id: 'triv_20',
+    prompt: '¿Qué día de la semana cae el 1 de enero de 2027?',
+    options: ['Miércoles', 'Jueves', 'Viernes', 'Sábado'],
+    correctIndex: 2
+  }
+];
+
+/**
+ * Metadatos de los 7 minijuegos simultáneos.
  */
 export const MINIGAME_META = {
   BLIND_TIMER: {
@@ -327,8 +502,30 @@ export const MINIGAME_META = {
     id: 'GROUP_VOTE',
     title: 'Votación del Grupo',
     icon: '🗳️',
-    shortRule: 'Vota en secreto en tu móvil. ¡La persona más votada gana el premio!',
+    shortRule: 'Vota en secreto en tu móvil. ¡La persona más votada gana el minijuego!',
     timeoutMs: 22000
+  },
+  GRAPES_HUNT: {
+    id: 'GRAPES_HUNT',
+    title: 'Caza las 12 Uvas',
+    icon: '🍇',
+    shortRule: 'Toca las 12 uvas en tu pantalla lo más rápido posible.',
+    targetCount: 12,
+    timeoutMs: 18000
+  },
+  TRIVIA_FLASH: {
+    id: 'TRIVIA_FLASH',
+    title: 'Trivia Relámpago',
+    icon: '⚡',
+    shortRule: 'Responde bien a la pregunta de Nochevieja más rápido que nadie.',
+    timeoutMs: 16000
+  },
+  TOAST_BALANCE: {
+    id: 'TOAST_BALANCE',
+    title: 'Brindis Perfecto',
+    icon: '🥂',
+    shortRule: 'Detén la copa justo en el centro dorado (50.0%) de la barra.',
+    timeoutMs: 14000
   }
 };
 

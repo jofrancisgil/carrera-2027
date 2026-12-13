@@ -38,6 +38,9 @@
         <div class="room-chip" title="Código de sala">
           <span class="room-chip-label">Sala</span>
           <span id="header-room-code" class="room-chip-code">----</span>
+          <button id="header-change-room-btn" class="room-chip-btn" type="button" title="Cambiar código de sala" aria-label="Cambiar código de sala">
+            🔄
+          </button>
         </div>
         <button id="audio-toggle-btn" class="icon-btn" type="button" title="Activar / silenciar audio" aria-label="Activar o silenciar audio">
           🔊
@@ -56,9 +59,13 @@
     <!-- VISTA 1: LOBBY -->
     <main id="lobby-view" class="lobby-view">
       <section class="lobby-card lobby-qr-card" aria-label="Conexión por código QR">
-        <div>
+        <div class="lobby-code-block">
           <div class="lobby-room-title">Escanea con el móvil para entrar</div>
           <div id="lobby-room-code" class="lobby-room-code">----</div>
+          <div class="lobby-room-actions">
+            <button id="lobby-change-room-btn" class="btn btn-ghost btn-compact" type="button">🔄 Cambiar sala</button>
+            <button id="lobby-copy-link-btn" class="btn btn-ghost btn-compact" type="button">📋 Copiar enlace</button>
+          </div>
         </div>
 
         <div class="qr-frame-lg" aria-label="Código QR de la sala">
@@ -96,7 +103,7 @@
 
         <div class="lobby-footer">
           <div class="lobby-rules-hint">
-            <strong>28 casillas</strong> · Regalo bloqueado con <strong>2 robos 🔒</strong> · Meta 2027 da intercambio libre (incluso 🔒).
+            <strong>40 casillas</strong> · <strong>3 minijuegos = 🎁</strong> · Regalo bloqueado con <strong>2 robos 🔒</strong> · Meta 2027 da intercambio libre (incluso 🔒).
           </div>
           <button id="lobby-start-btn" class="btn btn-gold btn-start-lg" type="button" disabled>
             🚀 Iniciar Partida
@@ -160,18 +167,22 @@
       ⚙️ <span>Anfitrión</span>
     </button>
     <div id="host-drawer" class="host-drawer hidden">
-      <button id="host-start-btn" class="btn btn-gold" type="button">Iniciar Partida</button>
+      <button id="host-start-btn" class="btn btn-gold" type="button">Iniciar</button>
       <button id="host-skip-btn" class="btn btn-ghost" type="button">Saltar Turno</button>
-      <button id="host-force-mg-end-btn" class="btn btn-ghost" type="button">Forzar Fin Minijuego</button>
+      <button id="host-force-mg-end-btn" class="btn btn-ghost" type="button">Fin Minijuego</button>
       <select id="host-mg-select" class="host-select" aria-label="Elegir minijuego manual">
         <option value="RANDOM">Minijuego aleatorio</option>
         <option value="BLIND_TIMER">Cronómetro Ciego (7.00s)</option>
         <option value="CAVA_TAP">Descorchar el Cava (8s)</option>
         <option value="BELL_REFLEX">Reflejos de Campanadas</option>
         <option value="GROUP_VOTE">Votación del Grupo</option>
+        <option value="GRAPES_HUNT">Caza las 12 Uvas</option>
+        <option value="TRIVIA_FLASH">Trivia Relámpago</option>
+        <option value="TOAST_BALANCE">Brindis Perfecto</option>
       </select>
-      <button id="host-launch-mg-btn" class="btn btn-emerald" type="button">Lanzar Minijuego Manual</button>
-      <button id="host-reset-btn" class="btn btn-danger" type="button">Reiniciar Sala</button>
+      <button id="host-launch-mg-btn" class="btn btn-emerald" type="button">Lanzar MG</button>
+      <button id="host-change-room-btn" class="btn btn-ghost" type="button">🔄 Sala</button>
+      <button id="host-reset-btn" class="btn btn-danger" type="button">Reiniciar</button>
     </div>
   </div>
 
@@ -181,6 +192,37 @@
   <!-- Overlay escénico para Dado, Eventos, Minijuegos y Podio Final -->
   <div id="tv-overlay" class="tv-overlay hidden" role="dialog" aria-modal="true">
     <div id="overlay-card" class="overlay-card"></div>
+  </div>
+
+  <!-- Modal para cambiar el código de la sala en caliente -->
+  <div id="room-modal" class="tv-overlay room-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="room-modal-title">
+    <div class="overlay-card room-modal-card">
+      <div class="room-modal-head">
+        <span class="overlay-kicker" style="margin: 0;">🔄 Cambiar código de sala</span>
+        <button id="room-modal-close-btn" class="icon-btn room-modal-close" type="button" aria-label="Cerrar">✕</button>
+      </div>
+      <h2 id="room-modal-title" class="overlay-title" style="font-size: 1.65rem;">Elige una sala</h2>
+      <p class="overlay-desc" style="margin-bottom: 14px; font-size: 0.95rem;">
+        Escribe un código personalizado de <strong>4 letras (A–Z)</strong> o genera uno nuevo al instante. Los QR se actualizarán automáticamente.
+      </p>
+      <form id="room-modal-form" class="room-modal-form" autocomplete="off">
+        <input
+          id="room-code-input"
+          class="room-code-input mono"
+          type="text"
+          maxlength="4"
+          inputmode="text"
+          placeholder="ABCD"
+          aria-label="Código de sala de 4 letras"
+          spellcheck="false"
+        />
+        <div id="room-modal-error" class="room-modal-error hidden" role="alert"></div>
+        <div class="room-modal-actions">
+          <button id="room-modal-apply-btn" class="btn btn-gold" type="submit">Cambiar a esta sala</button>
+          <button id="room-modal-random-btn" class="btn btn-ghost" type="button">🎲 Generar nuevo código aleatorio</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <script type="module" src="./tv.js"></script>

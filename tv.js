@@ -3,9 +3,9 @@
  * CARRERA HACIA 2027 — LÓGICA DE PANTALLA ANFITRIÓN (TV)
  * ============================================================================
  * Actúa como máquina de estados autoritativa bajo `/rooms/{roomCode}`.
- * Gestiona: Lobby + QR dinámico, Tablero zigzag 28 casillas, Eventos,
- * Minijuegos simultáneos, Robos con candado (2 robos = 🔒), Meta 2027 y
- * Controles de Emergencia del Anfitrión.
+ * Gestiona: Lobby + QR dinámico, Tablero zigzag 40 casillas (5×8), Eventos,
+ * 7 Minijuegos simultáneos (3 victorias = Regalo), Robos con candado (2 robos = 🔒),
+ * Meta 2027 y Controles de Emergencia del Anfitrión.
  */
 
 import {
@@ -14,7 +14,9 @@ import {
   GIFT_CATALOG,
   EVENTS,
   VOTING_PROMPTS,
+  TRIVIA_QUESTIONS,
   MINIGAME_META,
+  MINIGAME_WINS_FOR_GIFT,
   DEFAULT_GIFT_COUNT,
   MAX_GIFTS,
   MAX_STEALS_BEFORE_LOCK
@@ -28,6 +30,9 @@ import { soundEngine } from './audio.js';
 
 const TV_ROOM_STORAGE_KEY = 'carrera2027_tv_room';
 const ALLOWED_ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const BOARD_COLS = 8;
+const LAST_TILE = BOARD_TILES.length - 1;
+const WINS_FOR_GIFT = Number(MINIGAME_WINS_FOR_GIFT) || 3;
 
 /* ============================================================================
  * UTILIDADES
@@ -66,10 +71,10 @@ function resolveRoomCode() {
   return created;
 }
 
-function getJoinUrl(roomCode) {
+function getJoinUrl(code) {
   const url = new URL('./index.html', window.location.href);
   url.search = '';
-  url.searchParams.set('room', roomCode);
+  url.searchParams.set('room', code);
   if (isDemoMode()) {
     url.searchParams.set('demo', '1');
   }
@@ -119,7 +124,7 @@ function buildInitialGifts(count) {
   return gifts;
 }
 
-function createInitialRoomState(roomCode, giftCount = DEFAULT_GIFT_COUNT, existingPlayers = {}) {
+function createInitialRoomState(code, giftCount = DEFAULT_GIFT_COUNT, existingPlayers = {}) {
   const cleanPlayers = {};
   const turnOrder = [];
   const sorted = Object.values(existingPlayers || {}).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
@@ -130,6 +135,7 @@ function createInitialRoomState(roomCode, giftCount = DEFAULT_GIFT_COUNT, existi
       name: p.name,
       emoji: p.emoji,
       pos: 0,
+      minigameWins: 0,
       joinedAt: p.joinedAt || Date.now(),
       connected: p.connected !== false
     };
@@ -137,7 +143,7 @@ function createInitialRoomState(roomCode, giftCount = DEFAULT_GIFT_COUNT, existi
   }
   return {
     meta: {
-      roomCode,
+      roomCode: code,
       createdAt: Date.now(),
       status: 'LOBBY',
       giftCount,
@@ -153,6 +159,7 @@ function createInitialRoomState(roomCode, giftCount = DEFAULT_GIFT_COUNT, existi
     activeEvent: null,
     minigame: null,
     usedEventIds: {},
+    usedTriviaIds: {},
     lastMinigameId: null,
     winnerId: null,
     inputs: null
@@ -164,9 +171,9 @@ function sleep(ms) {
 }
 
 function getGridCoords(tileIndex) {
-  const row = Math.floor(tileIndex / 7);
-  const colInRow = tileIndex % 7;
-  const col = row % 2 === 0 ? colInRow : 6 - colInRow;
+  const row = Math.floor(tileIndex / BOARD_COLS);
+  const colInRow = tileIndex % BOARD_COLS;
+  const col = row % 2 === 0 ? colInRow : (BOARD_COLS - 1) - colInRow;
   return { row, col };
 }
 
@@ -265,11 +272,14 @@ class ConfettiController {
  * ESTADO LOCAL Y ELEMENTOS DOM DE TV
  * ============================================================================ */
 
-const roomCode = resolveRoomCode();
+let roomCode = resolveRoomCode();
 const els = {
   demoBadge: document.getElementById('demo-badge'),
   headerRoomCode: document.getElementById('header-room-code'),
+  headerChangeRoomBtn: document.getElementById('header-change-room-btn'),
   lobbyRoomCode: document.getElementById('lobby-room-code'),
+  lobbyChangeRoomBtn: document.getElementById('lobby-change-room-btn'),
+  lobbyCopyLinkBtn: document.getElementById('lobby-copy-link-btn'),
   cornerQrCode: document.getElementById('corner-qr-code'),
   lobbyJoinUrl: document.getElementById('lobby-join-url'),
   lobbyQrBox: document.getElementById('lobby-qr-box'),
@@ -305,24 +315,37 @@ const els = {
   hostForceMgEndBtn: document.getElementById('host-force-mg-end-btn'),
   hostMgSelect: document.getElementById('host-mg-select'),
   hostLaunchMgBtn: document.getElementById('host-launch-mg-btn'),
+  hostChangeRoomBtn: document.getElementById('host-change-room-btn'),
   hostResetBtn: document.getElementById('host-reset-btn'),
 
   tvToast: document.getElementById('tv-toast'),
   tvOverlay: document.getElementById('tv-overlay'),
-  overlayCard: document.getElementById('overlay-card')
+  overlayCard: document.getElementById('overlay-card'),
+
+  roomModal: document.getElementById('room-modal'),
+  roomModalCloseBtn: document.getElementById('room-modal-close-btn'),
+  roomModalForm: document.getElementById('room-modal-form'),
+  roomCodeInput: document.getElementById('room-code-input'),
+  roomModalError: document.getElementById('room-modal-error'),
+  roomModalRandomBtn: document.getElementById('room-modal-random-btn')
 };
 
 const confetti = new ConfettiController(document.getElementById('confetti-canvas'));
 
 let client = null;
+let unsubscribeRoom = null;
 let roomState = null;
 let isAnimatingTurn = false;
 let initializedRoom = false;
 let toastTimer = null;
 let minigameTimer = null;
+let minigamePostResultTimer = null;
 let bellFlashTimer = null;
 let resetConfirmArmed = false;
 let resetConfirmTimer = null;
+let armedRemovePlayerId = null;
+let armedRemoveTimer = null;
+let resizeObserverAttached = false;
 const processedNonces = new Set();
 let knownPlayerIds = new Set();
 
@@ -387,7 +410,7 @@ function buildBoardDom() {
     cell.style.gridColumn = String(col + 1);
     cell.innerHTML = `
       <div class="tile-head">
-        <span class="tile-num">${tile.index === 0 ? 'SALIDA' : tile.index === 27 ? '2027' : `#${tile.index}`}</span>
+        <span class="tile-num">${tile.index === 0 ? 'SALIDA' : tile.index === LAST_TILE ? '2027' : `#${tile.index}`}</span>
         <span class="tile-icon">${escapeHtml(tile.icon)}</span>
       </div>
       <div class="tile-label">${escapeHtml(tile.label)}</div>
@@ -458,6 +481,13 @@ function renderLobby(state) {
     <div class="lobby-player-chip">
       <span class="lobby-player-emoji">${escapeHtml(p.emoji)}</span>
       <span class="lobby-player-name">${escapeHtml(p.name)}</span>
+      <button
+        class="chip-remove-btn"
+        type="button"
+        data-remove-player="${escapeHtml(p.id)}"
+        title="Eliminar a ${escapeHtml(p.name)}"
+        aria-label="Eliminar a ${escapeHtml(p.name)}"
+      >✕</button>
     </div>
   `).join('');
 }
@@ -475,7 +505,7 @@ function renderTokens(state) {
   for (const pid of turnOrder) {
     const p = playersMap[pid];
     if (!p) continue;
-    const pos = Math.max(0, Math.min(27, Number(p.pos || 0)));
+    const pos = Math.max(0, Math.min(LAST_TILE, Number(p.pos || 0)));
     if (!byTile.has(pos)) byTile.set(pos, []);
     byTile.get(pos).push(p);
   }
@@ -485,7 +515,7 @@ function renderTokens(state) {
     cell.classList.remove('is-highlighted');
   });
   if (activePlayerId && playersMap[activePlayerId]) {
-    const activePos = Math.max(0, Math.min(27, Number(playersMap[activePlayerId].pos || 0)));
+    const activePos = Math.max(0, Math.min(LAST_TILE, Number(playersMap[activePlayerId].pos || 0)));
     const activeCell = els.boardGrid.querySelector(`[data-tile-index="${activePos}"]`);
     if (activeCell) activeCell.classList.add('is-highlighted');
   }
@@ -507,8 +537,8 @@ function renderTokens(state) {
       ? [{ dx: 0, dy: 0 }]
       : group.map((_, idx) => {
           const angle = (idx / group.length) * Math.PI * 2 - Math.PI / 2;
-          const radX = Math.min(24, r.width * 0.24);
-          const radY = Math.min(18, r.height * 0.22);
+          const radX = Math.min(20, r.width * 0.23);
+          const radY = Math.min(15, r.height * 0.21);
           return { dx: Math.cos(angle) * radX, dy: Math.sin(angle) * radY };
         });
 
@@ -580,10 +610,20 @@ function renderGiftsSidebar(state) {
   els.turnStrip.innerHTML = turnOrder.map((pid, idx) => {
     const p = playersMap[pid];
     if (!p) return '';
+    const wins = Number(p.minigameWins || 0);
+    const isArmed = armedRemovePlayerId === pid;
     return `
       <div class="turn-chip ${idx === turnIndex ? 'is-current' : ''}">
         <span>${escapeHtml(p.emoji)}</span>
         <span>${escapeHtml(p.name)}</span>
+        <span class="turn-stars ${wins >= WINS_FOR_GIFT - 1 ? 'is-hot' : ''}" title="Victorias en minijuegos (${wins}/${WINS_FOR_GIFT} para regalo)">⭐ ${wins}/${WINS_FOR_GIFT}</span>
+        <button
+          class="chip-remove-btn ${isArmed ? 'is-armed' : ''}"
+          type="button"
+          data-remove-player="${escapeHtml(p.id)}"
+          title="${isArmed ? 'Confirmar eliminación' : `Retirar a ${escapeHtml(p.name)}`}"
+          aria-label="Retirar a ${escapeHtml(p.name)}"
+        >${isArmed ? '¿✕?' : '✕'}</button>
       </div>
     `;
   }).join('');
@@ -650,6 +690,9 @@ function renderOverlay(state) {
           `;
         }).join('')}
       </div>
+      <div class="podium-actions">
+        <button id="podium-play-again-btn" class="btn btn-gold" type="button">🔄 Jugar otra vez</button>
+      </div>
     `;
     return;
   }
@@ -663,6 +706,7 @@ function renderMinigameOverlay(state) {
   const playersMap = state.players || {};
   const turnOrder = normalizeTurnOrder(state.turnOrder, playersMap);
   const results = mg.results || {};
+  const letters = ['A', 'B', 'C', 'D'];
 
   els.tvOverlay.classList.remove('hidden');
 
@@ -689,18 +733,51 @@ function renderMinigameOverlay(state) {
       ? `<div style="padding: 14px 18px; border-radius: 14px; background: rgba(255,255,255,0.08); font-size: 1.3rem; font-weight: 700; color: var(--gold-100); margin: 12px 0;">“${escapeHtml(mg.prompt)}”</div>`
       : '';
 
+    const triviaHtml = mg.id === 'TRIVIA_FLASH' && mg.question
+      ? `
+        <div class="trivia-question-box">${escapeHtml(mg.question.prompt)}</div>
+        <div class="trivia-options-grid">
+          ${(mg.question.options || []).map((opt, idx) => `
+            <div class="trivia-opt">
+              <span class="trivia-opt-letter">${letters[idx] || idx + 1}</span>
+              <span>${escapeHtml(opt)}</span>
+            </div>
+          `).join('')}
+        </div>
+      `
+      : '';
+
+    const toastHtml = mg.id === 'TOAST_BALANCE'
+      ? `
+        <div class="toast-balance-stage">
+          <div style="font-weight: 800; color: var(--gold-300); font-size: 1.05rem;">🥂 ¡Clava el brindis en el centro exacto (50.0%)!</div>
+          <div class="toast-balance-track">
+            <div class="toast-balance-zone"></div>
+          </div>
+        </div>
+      `
+      : '';
+
     const chips = turnOrder.map((pid) => {
       const p = playersMap[pid];
       if (!p) return '';
-      const done = Boolean(results[pid]);
+      const r = results[pid];
+      if (mg.id === 'GRAPES_HUNT') {
+        const completed = Boolean(r && r.completed);
+        const label = completed ? `🍇 12/12 ✅ ${(Number(r.elapsedMs || 0) / 1000).toFixed(2)}s` : '⏳';
+        return `<span class="sub-chip ${completed ? 'done' : ''}">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} ${label}</span>`;
+      }
+      const done = Boolean(r);
       return `<span class="sub-chip ${done ? 'done' : ''}">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} ${done ? '✅' : '⏳'}</span>`;
     }).join('');
 
     els.overlayCard.innerHTML = `
       <span class="overlay-kicker">🎮 En juego · ${escapeHtml(meta.icon)} ${escapeHtml(meta.title)}</span>
-      <h2 class="overlay-title">¡Jugad en vuestros móviles!</h2>
+      <h2 class="overlay-title">${mg.id === 'TRIVIA_FLASH' ? '¡Responde rápido en tu móvil!' : '¡Jugad en vuestros móviles!'}</h2>
       <p class="overlay-desc">${escapeHtml(meta.shortRule)}</p>
       ${promptHtml}
+      ${triviaHtml}
+      ${toastHtml}
       ${bellHtml}
       <div class="submission-chips">${chips}</div>
     `;
@@ -710,12 +787,25 @@ function renderMinigameOverlay(state) {
   // PHASE: RESULTS
   const winner = mg.winnerId ? playersMap[mg.winnerId] : null;
   const rows = Array.isArray(mg.ranking) ? mg.ranking : [];
+  const triviaRevealHtml = mg.id === 'TRIVIA_FLASH' && mg.question
+    ? (() => {
+        const idx = Number(mg.question.correctIndex);
+        const optText = mg.question.options?.[idx] ?? '';
+        return `<div class="trivia-answer-reveal">✅ Respuesta correcta: <strong>${letters[idx] || idx + 1}) ${escapeHtml(optText)}</strong></div>`;
+      })()
+    : '';
+  const rewardBannerHtml = mg.rewardBanner
+    ? `<div class="mg-reward-banner ${mg.earnedGift ? 'is-gift' : ''}">${escapeHtml(mg.rewardBanner)}</div>`
+    : '';
+
   els.overlayCard.innerHTML = `
     <span class="overlay-kicker">🏁 Resultado · ${escapeHtml(meta.title)}</span>
     <h2 class="overlay-title">
       ${winner ? `🏆 ¡Gana ${escapeHtml(winner.emoji)} ${escapeHtml(winner.name)}!` : '😅 ¡Sin ganador esta ronda!'}
     </h2>
-    <p class="overlay-desc">${escapeHtml(mg.summary || '')}</p>
+    <p class="overlay-desc" style="margin-bottom: 10px;">${escapeHtml(mg.summary || '')}</p>
+    ${triviaRevealHtml}
+    ${rewardBannerHtml}
     <div class="results-list">
       ${rows.map((r, idx) => {
         const p = playersMap[r.playerId];
@@ -869,7 +959,7 @@ async function startGame() {
 }
 
 async function animateMovePlayer(playerId, fromPos, toPos) {
-  const clampedTarget = Math.max(0, Math.min(27, toPos));
+  const clampedTarget = Math.max(0, Math.min(LAST_TILE, toPos));
   const stepDir = clampedTarget >= fromPos ? 1 : -1;
   let cur = fromPos;
   let stepIdx = 0;
@@ -1026,7 +1116,7 @@ async function handleDiceInput(rollInput) {
     const startPos = Number(fresh?.players?.[activeId]?.pos || 0);
     const landedPos = await animateMovePlayer(activeId, startPos, startPos + value);
 
-    if (landedPos >= 27) {
+    if (landedPos >= LAST_TILE) {
       await handleFinishReached(activeId);
       return;
     }
@@ -1101,7 +1191,7 @@ async function applyEventEffect(ev, playerId) {
     case 'MOVE_FORWARD': {
       const target = await animateMovePlayer(playerId, currentPos, currentPos + (ev.amount || 2));
       await client.updatePath('', { activeEvent: null });
-      if (target >= 27) {
+      if (target >= LAST_TILE) {
         await handleFinishReached(playerId);
       } else {
         await advanceTurn();
@@ -1158,9 +1248,9 @@ async function applyEventEffect(ev, playerId) {
     case 'ALL_FORWARD_1': {
       let winnerCandidate = null;
       for (const pid of turnOrder) {
-        const nextPos = Math.min(27, Number(playersMap[pid]?.pos || 0) + 1);
+        const nextPos = Math.min(LAST_TILE, Number(playersMap[pid]?.pos || 0) + 1);
         await client.updatePath(`players/${pid}`, { pos: nextPos });
-        if (nextPos >= 27 && !winnerCandidate) {
+        if (nextPos >= LAST_TILE && !winnerCandidate) {
           winnerCandidate = pid;
         }
       }
@@ -1324,9 +1414,21 @@ function clearMinigameTimers() {
     clearTimeout(minigameTimer);
     minigameTimer = null;
   }
+  if (minigamePostResultTimer) {
+    clearTimeout(minigamePostResultTimer);
+    minigamePostResultTimer = null;
+  }
   if (bellFlashTimer) {
     clearTimeout(bellFlashTimer);
     bellFlashTimer = null;
+  }
+}
+
+function clearArmedRemove() {
+  armedRemovePlayerId = null;
+  if (armedRemoveTimer) {
+    clearTimeout(armedRemoveTimer);
+    armedRemoveTimer = null;
   }
 }
 
@@ -1347,29 +1449,56 @@ async function launchMinigame(requestedType = 'RANDOM') {
     ? VOTING_PROMPTS[Math.floor(Math.random() * VOTING_PROMPTS.length)]
     : '';
 
+  let question = null;
+  let nextUsedTrivia = null;
+  if (chosen === 'TRIVIA_FLASH' && Array.isArray(TRIVIA_QUESTIONS) && TRIVIA_QUESTIONS.length > 0) {
+    const used = roomState.usedTriviaIds || {};
+    let pool = TRIVIA_QUESTIONS.filter((q) => q && !used[q.id]);
+    let resetUsed = false;
+    if (pool.length === 0) {
+      pool = [...TRIVIA_QUESTIONS];
+      resetUsed = true;
+    }
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    question = {
+      id: picked.id,
+      prompt: picked.prompt,
+      options: Array.isArray(picked.options) ? [...picked.options] : [],
+      correctIndex: Number(picked.correctIndex)
+    };
+    nextUsedTrivia = resetUsed ? { [picked.id]: true } : { ...used, [picked.id]: true };
+  }
+
   const mgPayload = {
     id: chosen,
     nonce,
     phase: 'INTRO',
     prompt,
+    question,
     bellDelayMs,
     bellLit: false,
     startedAt: Date.now(),
     results: null,
     winnerId: null,
     ranking: null,
-    summary: ''
+    summary: '',
+    rewardBanner: '',
+    earnedGift: false
   };
 
   soundEngine.playCountdownTick(false);
-  await client.updatePath('', {
+  const patch = {
     lastMinigameId: chosen,
     activeEvent: null,
     pendingAction: null,
     minigame: mgPayload,
     'meta/status': 'MINIGAME',
     'meta/lastUpdated': Date.now()
-  });
+  };
+  if (nextUsedTrivia) {
+    patch.usedTriviaIds = nextUsedTrivia;
+  }
+  await client.updatePath('', patch);
 
   // Pasar de INTRO a PLAYING tras 2.8s
   minigameTimer = setTimeout(async () => {
@@ -1388,7 +1517,7 @@ async function launchMinigame(requestedType = 'RANDOM') {
       }, bellDelayMs);
     }
 
-    const maxMs = MINIGAME_META[chosen].timeoutMs || 15000;
+    const maxMs = MINIGAME_META[chosen]?.timeoutMs || 15000;
     minigameTimer = setTimeout(() => {
       finishMinigame(nonce, true);
     }, maxMs);
@@ -1506,28 +1635,130 @@ async function finishMinigame(expectedNonce = null, forced = false) {
     } else {
       summary = forced ? 'Votación cerrada por el anfitrión sin votos.' : 'No se registraron votos.';
     }
+  } else if (mg.id === 'GRAPES_HUNT') {
+    const list = turnOrder.map((pid) => {
+      const r = results[pid];
+      if (!r || !r.completed || typeof r.elapsedMs !== 'number') {
+        return { playerId: pid, completed: false, elapsedMs: Infinity, submittedAt: Infinity, detail: 'Incompleto' };
+      }
+      return {
+        playerId: pid,
+        completed: true,
+        elapsedMs: Number(r.elapsedMs),
+        submittedAt: r.submittedAt || 0,
+        detail: `${(Number(r.elapsedMs) / 1000).toFixed(2)}s 🍇`
+      };
+    }).sort((a, b) => {
+      if (a.completed !== b.completed) return a.completed ? -1 : 1;
+      return a.elapsedMs - b.elapsedMs || a.submittedAt - b.submittedAt;
+    });
+
+    ranking = list;
+    if (list[0] && list[0].completed) {
+      winnerId = list[0].playerId;
+      summary = `¡Completó las 12 uvas en ${(list[0].elapsedMs / 1000).toFixed(2)}s!`;
+    } else {
+      summary = 'Nadie completó las 12 uvas a tiempo.';
+    }
+  } else if (mg.id === 'TRIVIA_FLASH') {
+    const list = turnOrder.map((pid) => {
+      const r = results[pid];
+      if (!r || typeof r.answerIndex !== 'number') {
+        return { playerId: pid, correct: false, reactionMs: Infinity, submittedAt: Infinity, detail: 'Sin respuesta' };
+      }
+      const ms = Number(r.reactionMs || 0);
+      const isCorrect = Boolean(r.correct);
+      return {
+        playerId: pid,
+        correct: isCorrect,
+        reactionMs: ms,
+        submittedAt: r.submittedAt || 0,
+        detail: isCorrect ? `✅ ${ms} ms` : `❌ Falló (${ms} ms)`
+      };
+    }).sort((a, b) => {
+      if (a.correct !== b.correct) return a.correct ? -1 : 1;
+      return a.reactionMs - b.reactionMs || a.submittedAt - b.submittedAt;
+    });
+
+    ranking = list;
+    if (list[0] && list[0].correct) {
+      winnerId = list[0].playerId;
+      summary = `¡Acierto relámpago en ${list[0].reactionMs} ms!`;
+    } else {
+      summary = '¡Nadie acertó la pregunta esta vez!';
+    }
+  } else if (mg.id === 'TOAST_BALANCE') {
+    const list = turnOrder.map((pid) => {
+      const r = results[pid];
+      if (!r || (typeof r.errorPct !== 'number' && typeof r.positionPct !== 'number')) {
+        return { playerId: pid, errorPct: Infinity, positionPct: 0, submittedAt: Infinity, detail: 'Sin brindar' };
+      }
+      const pos = Number(r.positionPct ?? 50);
+      const err = typeof r.errorPct === 'number' ? Number(r.errorPct) : Number(Math.abs(pos - 50).toFixed(2));
+      return {
+        playerId: pid,
+        errorPct: err,
+        positionPct: pos,
+        submittedAt: r.submittedAt || 0,
+        detail: `${pos.toFixed(1)}% (Δ ${err.toFixed(2)}%)`
+      };
+    }).sort((a, b) => a.errorPct - b.errorPct || a.submittedAt - b.submittedAt);
+
+    ranking = list;
+    if (list[0] && Number.isFinite(list[0].errorPct)) {
+      winnerId = list[0].playerId;
+      summary = `¡Brindis en ${list[0].positionPct.toFixed(1)}% (a ${list[0].errorPct.toFixed(2)}% del centro exacto)!`;
+    } else {
+      summary = 'Nadie pulsó para brindar a tiempo.';
+    }
   }
 
-  if (winnerId) {
-    soundEngine.playChestOpen();
+  // Regla: 3 minijuegos ganados = Regalo
+  let earnedGift = false;
+  let rewardBanner = '';
+  let nextWins = 0;
+  let storedWins = 0;
+
+  if (winnerId && playersMap[winnerId]) {
+    const prevWins = Number(playersMap[winnerId].minigameWins || 0);
+    nextWins = prevWins + 1;
+    earnedGift = nextWins >= WINS_FOR_GIFT;
+    storedWins = earnedGift ? 0 : nextWins;
+    if (earnedGift) {
+      rewardBanner = '🏆 ¡3ª victoria en minijuegos! ¡Ganas un REGALO!';
+      soundEngine.playVictoryFanfare();
+      confetti.burst(110, false);
+    } else {
+      rewardBanner = `⭐ ¡Victoria ${nextWins}/${WINS_FOR_GIFT} en minijuegos! Al llegar a ${WINS_FOR_GIFT} conseguirás un regalo.`;
+      soundEngine.playChestOpen();
+    }
   } else {
     soundEngine.playBuzzer();
   }
 
-  await client.updatePath('minigame', {
-    phase: 'RESULTS',
-    winnerId,
-    ranking,
-    summary
-  });
+  const resultPatch = {
+    'minigame/phase': 'RESULTS',
+    'minigame/winnerId': winnerId,
+    'minigame/ranking': ranking,
+    'minigame/summary': summary,
+    'minigame/rewardBanner': rewardBanner,
+    'minigame/earnedGift': earnedGift,
+    'minigame/winnerWinsAfter': winnerId ? nextWins : 0
+  };
+  if (winnerId && playersMap[winnerId]) {
+    resultPatch[`players/${winnerId}/minigameWins`] = storedWins;
+  }
 
-  // Esperar 3.8s mostrando resultados en TV y entregar recompensa (Cofre si hay libres, o Robo)
-  setTimeout(async () => {
+  await client.updatePath('', resultPatch);
+
+  // Mostrar resultados 3.8s y entregar regalo si alcanzó 3 victorias, o pasar turno
+  minigamePostResultTimer = setTimeout(async () => {
+    minigamePostResultTimer = null;
     const current = await client.getOnce('');
     if (!current || current.meta?.status !== 'MINIGAME' || current.minigame?.nonce !== mg.nonce) return;
 
-    if (winnerId) {
-      await startChestOrSteal(winnerId, '🏆 ¡Premio de Minijuego! Elige caja libre o roba regalo.', true);
+    if (winnerId && earnedGift) {
+      await startChestOrSteal(winnerId, '⭐ ¡3 minijuegos ganados! Elige una caja libre o roba un regalo.', true);
     } else {
       await advanceTurn();
     }
@@ -1535,12 +1766,275 @@ async function finishMinigame(expectedNonce = null, forced = false) {
 }
 
 /* ============================================================================
- * CONTROLES DE EMERGENCIA DEL ANFITRIÓN
+ * ELIMINAR JUGADORES, REINICIAR Y CAMBIAR CÓDIGO DE SALA
+ * ============================================================================ */
+
+async function removePlayer(playerId) {
+  if (!client || !playerId) return;
+  clearArmedRemove();
+
+  const latest = await client.getOnce('');
+  if (!latest || !latest.players?.[playerId]) return;
+
+  const removedPlayer = latest.players[playerId];
+  const playersMap = latest.players || {};
+  const oldTurnOrder = normalizeTurnOrder(latest.turnOrder, playersMap);
+  const oldTurnIndex = oldTurnOrder.length > 0 ? Number(latest.turnIndex || 0) % oldTurnOrder.length : 0;
+  const removedIdx = oldTurnOrder.indexOf(playerId);
+  const newTurnOrder = oldTurnOrder.filter((id) => id !== playerId);
+
+  let newTurnIndex = 0;
+  if (newTurnOrder.length > 0) {
+    if (removedIdx !== -1 && removedIdx < oldTurnIndex) {
+      newTurnIndex = (oldTurnIndex - 1) % newTurnOrder.length;
+    } else {
+      newTurnIndex = oldTurnIndex % newTurnOrder.length;
+    }
+  }
+
+  const patch = {
+    [`players/${playerId}`]: null,
+    turnOrder: newTurnOrder,
+    turnIndex: newTurnIndex,
+    'meta/lastUpdated': Date.now()
+  };
+
+  // Devolver los regalos del jugador a la mesa para que no queden bloqueados
+  let releasedGifts = 0;
+  for (const [gid, g] of Object.entries(latest.gifts || {})) {
+    if (g && g.ownerId === playerId) {
+      patch[`gifts/${gid}/ownerId`] = null;
+      patch[`gifts/${gid}/stealCount`] = 0;
+      patch[`gifts/${gid}/locked`] = false;
+      releasedGifts += 1;
+    }
+  }
+
+  const status = latest.meta?.status || 'LOBBY';
+  const wasActiveTurn = oldTurnOrder[oldTurnIndex] === playerId;
+  const wasPendingActor = latest.pendingAction?.playerId === playerId;
+  const wasEventActor = latest.activeEvent?.playerId === playerId;
+  const wasDiceActor = latest.dice?.playerId === playerId;
+
+  if (status !== 'LOBBY' && newTurnOrder.length === 0) {
+    clearMinigameTimers();
+    isAnimatingTurn = false;
+    confetti.stop();
+    patch['meta/status'] = 'LOBBY';
+    patch.pendingAction = null;
+    patch.activeEvent = null;
+    patch.minigame = null;
+    patch.dice = null;
+    patch.inputs = null;
+    patch.winnerId = null;
+  } else if (status !== 'LOBBY') {
+    if ((status === 'CHEST_SELECTION' || status === 'STEAL_SELECTION') && wasPendingActor) {
+      patch['meta/status'] = 'BOARD_TURN';
+      patch.pendingAction = null;
+      patch.inputs = null;
+    } else if (status === 'FINAL_SWAP' && wasPendingActor) {
+      patch['meta/status'] = 'PODIUM';
+      patch.pendingAction = null;
+      patch.inputs = null;
+    } else if ((status === 'ROLLING' || status === 'MOVING' || status === 'EVENT_CARD') && (wasActiveTurn || wasEventActor || wasDiceActor)) {
+      isAnimatingTurn = false;
+      patch['meta/status'] = 'BOARD_TURN';
+      patch.activeEvent = null;
+      patch.dice = null;
+      patch.inputs = null;
+    } else if (status === 'BOARD_TURN' && wasActiveTurn) {
+      patch.inputs = null;
+    } else if (status === 'MINIGAME' && latest.minigame?.results?.[playerId]) {
+      patch[`minigame/results/${playerId}`] = null;
+    }
+  }
+
+  knownPlayerIds.delete(playerId);
+  await client.updatePath('', patch);
+
+  const giftSuffix = releasedGifts > 0 ? ` (${releasedGifts} regalo${releasedGifts === 1 ? '' : 's'} devuelto${releasedGifts === 1 ? '' : 's'} a la mesa)` : '';
+  showToast(`🚪 ${removedPlayer.emoji} ${removedPlayer.name} retirado de la sala${giftSuffix}.`, 'red', 2800);
+}
+
+async function resetRoomToLobby() {
+  if (!client) return;
+  clearMinigameTimers();
+  clearArmedRemove();
+  isAnimatingTurn = false;
+  processedNonces.clear();
+  confetti.stop();
+
+  const giftCount = roomState?.meta?.giftCount || DEFAULT_GIFT_COUNT;
+  const keptPlayers = roomState?.players || {};
+  await client.setPath('', createInitialRoomState(roomCode, giftCount, keptPlayers));
+  showToast('🔄 Sala reiniciada al Lobby manteniendo jugadores.', 'blue', 2600);
+}
+
+function openRoomModal() {
+  els.roomModalError.classList.add('hidden');
+  els.roomModalError.textContent = '';
+  els.roomCodeInput.value = roomCode;
+  els.roomModal.classList.remove('hidden');
+  setTimeout(() => {
+    els.roomCodeInput.focus();
+    els.roomCodeInput.select();
+  }, 40);
+}
+
+function closeRoomModal() {
+  els.roomModal.classList.add('hidden');
+  els.roomModalError.classList.add('hidden');
+}
+
+async function switchRoom(rawNewCode) {
+  const normalized = String(rawNewCode || '').trim().toUpperCase();
+  if (!/^[A-Z]{4}$/.test(normalized)) {
+    els.roomModalError.textContent = 'El código debe tener exactamente 4 letras (A–Z).';
+    els.roomModalError.classList.remove('hidden');
+    return;
+  }
+
+  closeRoomModal();
+
+  if (normalized === roomCode && unsubscribeRoom) {
+    showToast(`Ya estás en la sala ${roomCode}.`, 'blue', 2000);
+    return;
+  }
+
+  // Desuscribirse y limpiar estado de la sala anterior
+  if (unsubscribeRoom) {
+    unsubscribeRoom();
+    unsubscribeRoom = null;
+  }
+  clearMinigameTimers();
+  clearArmedRemove();
+  isAnimatingTurn = false;
+  initializedRoom = false;
+  roomState = null;
+  processedNonces.clear();
+  knownPlayerIds = new Set();
+  confetti.stop();
+  els.tokensLayer.innerHTML = '';
+  els.tvOverlay.classList.add('hidden');
+
+  roomCode = normalized;
+  localStorage.setItem(TV_ROOM_STORAGE_KEY, roomCode);
+
+  const nextUrl = new URL(window.location.href);
+  nextUrl.searchParams.set('room', roomCode);
+  if (isDemoMode()) {
+    nextUrl.searchParams.set('demo', '1');
+  }
+  window.history.replaceState({}, '', nextUrl.toString());
+
+  renderQrCodes();
+
+  if (isFirebaseConfigured() || isDemoMode()) {
+    await connectToRoom(roomCode);
+  }
+  showToast(`🔄 Sala cambiada a ${roomCode}`, 'gold', 2600);
+}
+
+async function copyInviteLink() {
+  const url = getJoinUrl(roomCode);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(url);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    showToast('📋 Enlace de invitación copiado al portapapeles.', 'green', 2400);
+  } catch {
+    showToast(`Enlace: ${url}`, 'blue', 3600);
+  }
+}
+
+/* ============================================================================
+ * CONTROLES DE EMERGENCIA DEL ANFITRIÓN Y EVENTOS UI
  * ============================================================================ */
 
 els.hostToggleBtn.addEventListener('click', () => {
   const isHidden = els.hostDrawer.classList.toggle('hidden');
   els.hostToggleBtn.setAttribute('aria-expanded', String(!isHidden));
+});
+
+els.headerChangeRoomBtn.addEventListener('click', openRoomModal);
+els.lobbyChangeRoomBtn.addEventListener('click', openRoomModal);
+els.hostChangeRoomBtn.addEventListener('click', openRoomModal);
+els.lobbyCopyLinkBtn.addEventListener('click', copyInviteLink);
+
+els.roomModalCloseBtn.addEventListener('click', closeRoomModal);
+els.roomModal.addEventListener('click', (ev) => {
+  if (ev.target === els.roomModal) closeRoomModal();
+});
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && !els.roomModal.classList.contains('hidden')) {
+    closeRoomModal();
+  }
+});
+
+els.roomCodeInput.addEventListener('input', () => {
+  els.roomCodeInput.value = els.roomCodeInput.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  els.roomModalError.classList.add('hidden');
+});
+
+els.roomModalForm.addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  switchRoom(els.roomCodeInput.value);
+});
+
+els.roomModalRandomBtn.addEventListener('click', () => {
+  let candidate = generateRoomCode();
+  while (candidate === roomCode) {
+    candidate = generateRoomCode();
+  }
+  switchRoom(candidate);
+});
+
+// Eliminar jugadores desde el Lobby (clic directo limpio)
+els.lobbyPlayersGrid.addEventListener('click', (ev) => {
+  const btn = ev.target.closest('[data-remove-player]');
+  if (!btn) return;
+  const pid = btn.getAttribute('data-remove-player');
+  if (pid) removePlayer(pid);
+});
+
+// Eliminar jugadores durante la partida (confirmación rápida en 2 clics)
+els.turnStrip.addEventListener('click', (ev) => {
+  const btn = ev.target.closest('[data-remove-player]');
+  if (!btn) return;
+  const pid = btn.getAttribute('data-remove-player');
+  if (!pid) return;
+
+  if (armedRemovePlayerId === pid) {
+    removePlayer(pid);
+    return;
+  }
+
+  clearArmedRemove();
+  armedRemovePlayerId = pid;
+  const player = roomState?.players?.[pid];
+  showToast(`Pulsa de nuevo ✕ para retirar a ${player ? player.name : 'este jugador'}`, 'red', 3200);
+  if (roomState) renderGiftsSidebar(roomState);
+
+  armedRemoveTimer = setTimeout(() => {
+    clearArmedRemove();
+    if (roomState) renderGiftsSidebar(roomState);
+  }, 3500);
+});
+
+// Botón "Jugar otra vez" dentro del overlay de Podio
+els.overlayCard.addEventListener('click', (ev) => {
+  if (ev.target.closest('#podium-play-again-btn')) {
+    resetRoomToLobby();
+  }
 });
 
 els.giftMinusBtn.addEventListener('click', async () => {
@@ -1595,52 +2089,31 @@ els.hostLaunchMgBtn.addEventListener('click', async () => {
 els.hostResetBtn.addEventListener('click', async () => {
   if (!resetConfirmArmed) {
     resetConfirmArmed = true;
-    els.hostResetBtn.textContent = '¿Confirmar Reinicio?';
+    els.hostResetBtn.textContent = '¿Confirmar?';
     if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
     resetConfirmTimer = setTimeout(() => {
       resetConfirmArmed = false;
-      els.hostResetBtn.textContent = 'Reiniciar Sala';
+      els.hostResetBtn.textContent = 'Reiniciar';
     }, 3500);
     return;
   }
   resetConfirmArmed = false;
   if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
-  els.hostResetBtn.textContent = 'Reiniciar Sala';
+  els.hostResetBtn.textContent = 'Reiniciar';
 
-  clearMinigameTimers();
-  isAnimatingTurn = false;
-  processedNonces.clear();
-  confetti.stop();
-
-  const giftCount = roomState?.meta?.giftCount || DEFAULT_GIFT_COUNT;
-  const keptPlayers = roomState?.players || {};
-  await client.setPath('', createInitialRoomState(roomCode, giftCount, keptPlayers));
-  showToast('🔄 Sala reiniciada al Lobby manteniendo jugadores.', 'blue', 2600);
+  await resetRoomToLobby();
 });
 
 /* ============================================================================
  * ARRANQUE Y SUSCRIPCIÓN EN TIEMPO REAL
  * ============================================================================ */
 
-async function bootstrap() {
-  buildBoardDom();
-  renderQrCodes();
-
-  if (isDemoMode()) {
-    els.demoBadge.classList.remove('hidden');
-  }
-
-  if (!isFirebaseConfigured() && !isDemoMode()) {
-    els.firebaseWarning.classList.remove('hidden');
-    els.statusText.textContent = 'Configuración de Firebase pendiente';
-    return;
-  }
-
-  client = createRoomClient(roomCode);
+async function connectToRoom(targetCode) {
+  client = createRoomClient(targetCode);
 
   const existing = await client.getOnce('');
   if (!existing) {
-    await client.setPath('', createInitialRoomState(roomCode, DEFAULT_GIFT_COUNT, {}));
+    await client.setPath('', createInitialRoomState(targetCode, DEFAULT_GIFT_COUNT, {}));
   } else {
     // Recuperación segura si la TV se recargó durante una animación local
     const st = existing.meta?.status;
@@ -1657,18 +2130,7 @@ async function bootstrap() {
     }
   }
 
-  // Redibujar conectores y fichas al redimensionar pantalla
-  if (typeof ResizeObserver !== 'undefined') {
-    const ro = new ResizeObserver(() => {
-      if (roomState && roomState.meta?.status !== 'LOBBY') {
-        drawBoardConnections();
-        renderTokens(roomState);
-      }
-    });
-    ro.observe(els.boardWrapper);
-  }
-
-  client.subscribe('', async (state) => {
+  unsubscribeRoom = client.subscribe('', async (state) => {
     if (!state) return;
     renderRoom(state);
 
@@ -1698,6 +2160,35 @@ async function bootstrap() {
       }
     }
   });
+}
+
+async function bootstrap() {
+  buildBoardDom();
+  renderQrCodes();
+
+  if (isDemoMode()) {
+    els.demoBadge.classList.remove('hidden');
+  }
+
+  if (!isFirebaseConfigured() && !isDemoMode()) {
+    els.firebaseWarning.classList.remove('hidden');
+    els.statusText.textContent = 'Configuración de Firebase pendiente';
+    return;
+  }
+
+  // Redibujar conectores y fichas al redimensionar pantalla (una sola vez)
+  if (typeof ResizeObserver !== 'undefined' && !resizeObserverAttached) {
+    resizeObserverAttached = true;
+    const ro = new ResizeObserver(() => {
+      if (roomState && roomState.meta?.status !== 'LOBBY') {
+        drawBoardConnections();
+        renderTokens(roomState);
+      }
+    });
+    ro.observe(els.boardWrapper);
+  }
+
+  await connectToRoom(roomCode);
 }
 
 bootstrap();

@@ -236,6 +236,34 @@ body.mobile-body {
 .m-player-pos {
   font-size: 0.8rem;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m-stars-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--gold-100);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m-stars-badge.is-hot {
+  color: #161004;
+  background: linear-gradient(135deg, #fef08a 0%, #f4c95d 55%, #eab308 100%);
+  border-color: #fffbeb;
+  box-shadow: 0 0 14px rgba(244, 201, 93, 0.45);
 }
 
 .m-my-gifts-strip {
@@ -433,3 +461,266 @@ body.mobile-body {
   text-align: center;
   padding-top: 4px;
 }
+
+/* Insignia de resultado en minijuegos (estrella o premio 3/3) */
+.m-mg-result-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  background: rgba(244, 201, 93, 0.16);
+  border: 1px solid rgba(244, 201, 93, 0.55);
+  color: var(--gold-100);
+}
+
+.m-mg-result-badge.is-gift {
+  background: linear-gradient(135deg, #fef08a 0%, #f4c95d 55%, #d97706 100%);
+  border-color: #fffbeb;
+  color: #161004;
+  box-shadow: 0 6px 20px rgba(244, 201, 93, 0.4);
+}
+
+/* Minijuego: Caza las 12 Uvas (GRAPES_HUNT) */
+.mg-grapes-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-weight: 800;
+}
+
+.mg-grapes-arena {
+  position: relative;
+  width: 100%;
+  height: 300px;
+  border-radius: 20px;
+  background: radial-gradient(circle at 50% 45%, rgba(124, 58, 237, 0.22), rgba(5, 10, 24, 0.82));
+  border: 1.5px solid rgba(192, 132, 252, 0.4);
+  overflow: hidden;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.mg-grape-target {
+  position: absolute;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px solid rgba(249, 223, 139, 0.85);
+  background: radial-gradient(circle at 32% 28%, #a855f7, #581c87);
+  box-shadow: 0 8px 22px rgba(168, 85, 247, 0.52);
+  display: grid;
+  place-items: center;
+  font-size: 2.25rem;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.08s ease;
+}
+
+.mg-grape-target:active {
+  transform: scale(0.88);
+}
+
+/* Minijuego: Trivia Relámpago (TRIVIA_FLASH) */
+.mg-trivia-prompt {
+  margin: 0 0 14px 0;
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  line-height: 1.3;
+  color: var(--gold-100);
+}
+
+.mg-trivia-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mg-trivia-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main);
+  font-size: 0.98rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.mg-trivia-opt:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.mg-trivia-opt:disabled {
+  cursor: default;
+}
+
+.mg-trivia-letter {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(244, 201, 93, 0.18);
+  border: 1px solid rgba(244, 201, 93, 0.45);
+  color: var(--gold-300);
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.95rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.mg-trivia-opt.is-correct {
+  border-color: #34d399;
+  background: rgba(16, 185, 129, 0.24);
+  color: #ecfdf5;
+}
+
+.mg-trivia-opt.is-correct .mg-trivia-letter {
+  background: #10b981;
+  border-color: #6ee7b7;
+  color: #052e16;
+}
+
+.mg-trivia-opt.is-wrong {
+  border-color: #fb7185;
+  background: rgba(244, 63, 94, 0.22);
+  color: #fff1f2;
+}
+
+.mg-trivia-opt.is-wrong .mg-trivia-letter {
+  background: #f43f5e;
+  border-color: #fda4af;
+  color: #ffffff;
+}
+
+.mg-trivia-feedback {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-weight: 800;
+  text-align: center;
+  font-size: 0.95rem;
+}
+
+.mg-trivia-feedback.is-correct {
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  color: #6ee7b7;
+}
+
+.mg-trivia-feedback.is-wrong {
+  background: rgba(244, 63, 94, 0.18);
+  border: 1px solid rgba(251, 113, 133, 0.5);
+  color: #fda4af;
+}
+
+/* Minijuego: Brindis Perfecto (TOAST_BALANCE) */
+.mg-toast-readout {
+  font-family: var(--font-mono);
+  font-size: 2.1rem;
+  font-weight: 800;
+  color: var(--gold-300);
+  margin-bottom: 10px;
+}
+
+.mg-toast-track-wrap {
+  position: relative;
+  padding: 18px 22px;
+  margin-bottom: 14px;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.mg-toast-rail {
+  position: relative;
+  width: 100%;
+}
+
+.mg-toast-track {
+  position: relative;
+  width: 100%;
+  height: 36px;
+  border-radius: 999px;
+  background: rgba(5, 10, 24, 0.78);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.mg-toast-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 44%;
+  width: 12%;
+  background: linear-gradient(90deg, rgba(244, 201, 93, 0.15), rgba(250, 204, 21, 0.58), rgba(244, 201, 93, 0.15));
+  border-left: 1px solid rgba(254, 240, 138, 0.55);
+  border-right: 1px solid rgba(254, 240, 138, 0.55);
+}
+
+.mg-toast-center-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 3px;
+  transform: translateX(-50%);
+  background: #fffbeb;
+  box-shadow: 0 0 10px #fde047;
+}
+
+.mg-toast-cursor {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fef08a, #f59e0b);
+  border: 2px solid #fffbeb;
+  box-shadow: 0 4px 16px rgba(244, 201, 93, 0.65);
+  display: grid;
+  place-items: center;
+  font-size: 1.45rem;
+  pointer-events: none;
+  will-change: left;
+}
+
+.mg-toast-labels {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 6px;
+}
+
+.mg-toast-btn {
+  width: 100%;
+  min-height: 128px;
+  border-radius: 24px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  touch-action: manipulation;
+  user-select: none;
+}
+
