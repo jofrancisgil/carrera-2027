@@ -28,13 +28,13 @@ import {
  * Rellenadas automáticamente (o pendientes de inyección tras crear el proyecto).
  */
 export const firebaseConfig = {
-  apiKey: 'REPLACE_WITH_FIREBASE_API_KEY',
-  authDomain: 'REPLACE_WITH_PROJECT_ID.firebaseapp.com',
-  databaseURL: 'https://REPLACE_WITH_PROJECT_ID-default-rtdb.europe-west1.firebasedatabase.app',
-  projectId: 'REPLACE_WITH_PROJECT_ID',
-  storageBucket: 'REPLACE_WITH_PROJECT_ID.firebasestorage.app',
-  messagingSenderId: 'REPLACE_WITH_SENDER_ID',
-  appId: 'REPLACE_WITH_APP_ID'
+  apiKey: 'AIzaSyDrA1Lhlyg1KfPWtkAI5nI-ZfQJtBFyJFk',
+  authDomain: 'carrera-2027-nye-ea40.firebaseapp.com',
+  databaseURL: 'https://carrera-2027-nye-ea40-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'carrera-2027-nye-ea40',
+  storageBucket: 'carrera-2027-nye-ea40.firebasestorage.app',
+  messagingSenderId: '967879650576',
+  appId: '1:967879650576:web:2bc55e82cf66d60ad94995'
 };
 
 export function isFirebaseConfigured() {
