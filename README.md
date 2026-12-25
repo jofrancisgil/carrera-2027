@@ -12,7 +12,7 @@ Juego multidispositivo en tiempo real con estética **Pixel Art 16-bit (Isla Tro
    - **1 Cofre Móvil único:** Solo hay una casilla de regalo activa en todo el tablero. Al **pasar por encima o caer en ella**, abres una caja libre de la mesa y el Cofre salta inmediatamente al azar a otra casilla del circuito.
    - **Cala Pirata (Robo):** Robas un regalo desbloqueado a otro jugador. Al alcanzar **2 robos**, el regalo queda **bloqueado permanentemente 🔒** para su tercer dueño.
    - **Tótem Tiki (Evento):** Carta sorpresa circular (*Mapa del Tesoro*, *Brisa Tropical*, *Estrella de Mar*, *Cambio de Hamaca*, *Torbellino de Regalos*, etc.).
-   - **Arena Arcade (7 Minijuegos):** Competición simultánea medida en local con `performance.now()`: *Cronómetro Ciego (7.00s)*, *Descorchar el Cava*, *Reflejos de Campanadas*, *Votación del Grupo*, *Caza las 12 Uvas*, *Trivia Relámpago* y *Brindis Perfecto*. **Cada 3 victorias (`⭐ 3/3`) consigues un regalo** (cofre libre o robo).
+   - **Arena Arcade (15 Minijuegos):** Competición simultánea medida en local con `performance.now()`: *Cronómetro Ciego (7.00s)*, *Descorchar el Cava*, *Reflejos de Campanadas*, *Votación del Grupo*, *Caza las 12 Uvas*, *Trivia Relámpago*, *Brindis Perfecto*, *La Bomba del Año Viejo*, *Adivina el Número*, *Color Trampa (Stroop)*, *Fábrica de Propósitos*, *El Impostor de la Cena*, *Simón de Fuegos*, *Cálculo Exprés* y *Estatuas de la Pista*. **Cada 3 victorias (`⭐ 3/3`) consigues un regalo** (cofre libre o robo).
    - **🔥 Última Ronda de Robos y Podio:** Cuando se abre el último regalo libre de la mesa, desaparece el Cofre Móvil y se juega **1 última ronda completa de robos** (en la que cualquier victoria en minijuego da un robo directo) antes de cerrar en el Podio Final.
 
 ## ✏️ Personalizar datos
@@ -21,8 +21,7 @@ Edita directamente [`game-data.js`](./game-data.js) antes de la fiesta:
 - `GIFT_CATALOG`: Nombres o pistas de las cajas (`Caja #1`..`Caja #20`).
 - `BOARD_TILES`: Las 32 casillas del circuito circular de la isla.
 - `EVENTS`: Cartas sorpresa del Tótem Tiki.
-- `VOTING_PROMPTS`: Preguntas para *Votación del Grupo*.
-- `TRIVIA_QUESTIONS`: 20 preguntas para *Trivia Relámpago*.
+- `VOTING_PROMPTS`, `TRIVIA_QUESTIONS`, `ESTIMATION_QUESTIONS`, `RESOLUTION_PROMPTS` e `IMPOSTOR_PAIRS`: Preguntas, frases y pares de palabras de los minijuegos.
 - `AVATAR_EMOJIS`: Emojis seleccionables desde el móvil.
 
 ## 📁 Estructura de archivos

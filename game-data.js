@@ -465,7 +465,76 @@ export const TRIVIA_QUESTIONS = [
 ];
 
 /**
- * Metadatos de los 7 minijuegos simultáneos.
+ * Preguntas numéricas para "Adivina el Año / Precio Justo" (PRICE_IS_RIGHT).
+ */
+export const ESTIMATION_QUESTIONS = [
+  { id: 'est_01', prompt: '¿En qué año se retransmitieron por primera vez las Campanadas por TV en España?', answer: 1962, min: 1940, max: 1995, step: 1, unit: '' },
+  { id: 'est_02', prompt: '¿Cuántos kilómetros hay aproximadamente en línea recta de Madrid a Laponia (Rovaniemi)?', answer: 3150, min: 1000, max: 6000, step: 50, unit: ' km' },
+  { id: 'est_03', prompt: '¿En qué año se estrenó la película "Solo en Casa" (Home Alone)?', answer: 1990, min: 1975, max: 2010, step: 1, unit: '' },
+  { id: 'est_04', prompt: '¿Cuántos minutos tiene exactamente un año normal de 365 días?', answer: 525600, min: 200000, max: 800000, step: 1000, unit: ' min' },
+  { id: 'est_05', prompt: '¿Cuántas burbujas tiene aproximadamente una botella estándar de cava/champán (en millones)?', answer: 49, min: 5, max: 120, step: 1, unit: 'M' },
+  { id: 'est_06', prompt: '¿En qué año llegó el ser humano a la Luna?', answer: 1969, min: 1950, max: 1990, step: 1, unit: '' },
+  { id: 'est_07', prompt: '¿Cuántos países soberanos reconoce aproximadamente la ONU?', answer: 193, min: 100, max: 260, step: 1, unit: '' },
+  { id: 'est_08', prompt: '¿En qué año se lanzó el primer iPhone?', answer: 2007, min: 1998, max: 2016, step: 1, unit: '' },
+  { id: 'est_09', prompt: '¿Cuántos huesos tiene un cuerpo humano adulto?', answer: 206, min: 100, max: 350, step: 1, unit: '' },
+  { id: 'est_10', prompt: '¿En qué año salió el mítico hit "Despacito"?', answer: 2017, min: 2008, max: 2024, step: 1, unit: '' },
+  { id: 'est_11', prompt: '¿Cuántos gramos pesa una uva blanca mediana?', answer: 5, min: 1, max: 25, step: 1, unit: ' g' },
+  { id: 'est_12', prompt: '¿En qué año cayó el Muro de Berlín?', answer: 1989, min: 1965, max: 2005, step: 1, unit: '' },
+  { id: 'est_13', prompt: '¿A qué velocidad máxima (km/h) puede salir disparado un corcho de champán?', answer: 64, min: 15, max: 160, step: 1, unit: ' km/h' },
+  { id: 'est_14', prompt: '¿En qué año se fundó Nintendo?', answer: 1889, min: 1850, max: 1985, step: 1, unit: '' },
+  { id: 'est_15', prompt: '¿Cuántas teclas tiene un piano estándar completo?', answer: 88, min: 48, max: 120, step: 1, unit: '' },
+  { id: 'est_16', prompt: '¿En qué año ganó España el Mundial de Fútbol de Sudáfrica?', answer: 2010, min: 1994, max: 2022, step: 1, unit: '' }
+];
+
+/**
+ * Frases incompletas para "Fábrica de Propósitos" (RESOLUTION_FACTORY).
+ */
+export const RESOLUTION_PROMPTS = [
+  'En 2027 prometo dejar de…',
+  'Mi excusa oficial para cancelar planes en 2027 será…',
+  'Si pudiera robar un superpoder en esta mesa elegiría…',
+  'El verdadero motivo por el que hoy no hemos acabado las uvas a tiempo es…',
+  'Lo más raro que encontrarías en mi historial de búsquedas es…',
+  'Mi propósito de Año Nuevo más mentiroso es…',
+  'Si 2027 fuera una película, su título sería…',
+  'A las 4 de la mañana de hoy acabaré diciendo…',
+  'El regalo más absurdo que podría salir de la Caja #1 es…',
+  'En 2027 pienso hacerme millonario vendiendo…',
+  'Mi talento totalmente inútil pero legendario es…',
+  'Lo primero que voy a olvidar el 2 de enero es…',
+  'Si esta fiesta saliera en las noticias, el titular sería…',
+  'Mi nueva regla obligatoria para las cenas en casa será…',
+  'En 2027 por fin me atreveré a…',
+  'El ingrediente secreto que nadie sabe que lleva esta cena es…'
+];
+
+/**
+ * Pares de palabras para "El Impostor de la Cena" (DINNER_IMPOSTOR).
+ * `word` la reciben todos los jugadores; `decoy` (parecida) la recibe el impostor.
+ */
+export const IMPOSTOR_PAIRS = [
+  { id: 'imp_01', word: 'Turrón', decoy: 'Polvorón' },
+  { id: 'imp_02', word: 'Champán', decoy: 'Sidra' },
+  { id: 'imp_03', word: 'Uvas', decoy: 'Aceitunas' },
+  { id: 'imp_04', word: 'Cotillón', decoy: 'Confeti' },
+  { id: 'imp_05', word: 'Campanadas', decoy: 'Fuegos artificiales' },
+  { id: 'imp_06', word: 'Roscón de Reyes', decoy: 'Tarta de queso' },
+  { id: 'imp_07', word: 'Resaca', decoy: 'Siesta' },
+  { id: 'imp_08', word: 'Karaoke', decoy: 'Discoteca' },
+  { id: 'imp_09', word: 'Jamón', decoy: 'Chorizo' },
+  { id: 'imp_10', word: 'Sofá', decoy: 'Cama' },
+  { id: 'imp_11', word: 'Gimnasio', decoy: 'Dieta' },
+  { id: 'imp_12', word: 'Churros', decoy: 'Cruasán' },
+  { id: 'imp_13', word: 'Brindis', decoy: 'Chupito' },
+  { id: 'imp_14', word: 'Reloj', decoy: 'Calendario' },
+  { id: 'imp_15', word: 'Lotería', decoy: 'Bingo' },
+  { id: 'imp_16', word: 'Playa', decoy: 'Piscina' },
+  { id: 'imp_17', word: 'Bufanda', decoy: 'Gorro' },
+  { id: 'imp_18', word: 'Langostinos', decoy: 'Calamares' }
+];
+
+/**
+ * Metadatos de los 15 minijuegos simultáneos.
  */
 export const MINIGAME_META = {
   BLIND_TIMER: {
@@ -518,6 +587,70 @@ export const MINIGAME_META = {
     icon: '🥂',
     shortRule: 'Detén la copa justo en el centro dorado (50.0%) de la barra.',
     timeoutMs: 14000
+  },
+  OLD_YEAR_BOMB: {
+    id: 'OLD_YEAR_BOMB',
+    title: 'La Bomba del Año Viejo',
+    icon: '💣',
+    shortRule: '¡Aguanta mientras suben los puntos y suelta lo más tarde posible sin explotar!',
+    timeoutMs: 16000
+  },
+  PRICE_IS_RIGHT: {
+    id: 'PRICE_IS_RIGHT',
+    title: 'Adivina el Número',
+    icon: '🎯',
+    shortRule: 'Ajusta el número lo más cerca posible de la respuesta real.',
+    timeoutMs: 20000
+  },
+  STROOP_COLOR: {
+    id: 'STROOP_COLOR',
+    title: 'Color Trampa (Stroop)',
+    icon: '🎨',
+    shortRule: 'Durante 18s responde sin caer en la trampa de colores (+1 acierto, -1 fallo).',
+    durationMs: 18000,
+    timeoutMs: 22000
+  },
+  RESOLUTION_FACTORY: {
+    id: 'RESOLUTION_FACTORY',
+    title: 'Fábrica de Propósitos',
+    icon: '✍️',
+    shortRule: 'Escribe una frase anónima graciosa y luego votad la mejor de la mesa.',
+    twoPhase: true,
+    timeoutMs: 32000,
+    votingTimeoutMs: 22000
+  },
+  DINNER_IMPOSTOR: {
+    id: 'DINNER_IMPOSTOR',
+    title: 'El Impostor de la Cena',
+    icon: '🕵️',
+    shortRule: 'Todos reciben la misma palabra menos 1 impostor. ¡Dad una pista y cazadlo!',
+    twoPhase: true,
+    timeoutMs: 28000,
+    votingTimeoutMs: 24000
+  },
+  SIMON_PARTY: {
+    id: 'SIMON_PARTY',
+    title: 'Simón de Fuegos',
+    icon: '🎆',
+    shortRule: 'Memoriza y repite la secuencia de fuegos artificiales. ¡Cada ronda suma 1 paso!',
+    durationMs: 22000,
+    timeoutMs: 26000
+  },
+  QUICK_MATH: {
+    id: 'QUICK_MATH',
+    title: 'Cálculo Exprés',
+    icon: '🧮',
+    shortRule: 'Resuelve todas las operaciones mentales que puedas en 18 segundos.',
+    durationMs: 18000,
+    timeoutMs: 22000
+  },
+  DANCE_FREEZE: {
+    id: 'DANCE_FREEZE',
+    title: 'Estatuas de la Pista',
+    icon: '🪩',
+    shortRule: 'Pulsa rápido cuando diga ¡BAILA! y quédate quieto en ¡ESTATUA! (-5 pts si tocas).',
+    durationMs: 15000,
+    timeoutMs: 19000
   }
 };
 

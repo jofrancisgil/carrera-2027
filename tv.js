@@ -19,6 +19,9 @@ import {
   EVENTS,
   VOTING_PROMPTS,
   TRIVIA_QUESTIONS,
+  ESTIMATION_QUESTIONS,
+  RESOLUTION_PROMPTS,
+  IMPOSTOR_PAIRS,
   MINIGAME_META,
   MINIGAME_WINS_FOR_GIFT,
   DEFAULT_GIFT_COUNT,
@@ -815,17 +818,23 @@ function renderMinigameOverlay(state) {
   const playersMap = state.players || {};
   const turnOrder = normalizeTurnOrder(state.turnOrder, playersMap);
   const results = mg.results || {};
+  const votes = mg.votes || {};
   const letters = ['A', 'B', 'C', 'D'];
 
   els.tvOverlay.classList.remove('hidden');
 
   if (mg.phase === 'INTRO') {
+    const introExtra = mg.prompt
+      ? `<div class="trivia-question-box">“${escapeHtml(mg.prompt)}”</div>`
+      : mg.estimation?.prompt
+        ? `<div class="trivia-question-box">${escapeHtml(mg.estimation.prompt)}</div>`
+        : '';
     els.overlayCard.innerHTML = `
       <span class="overlay-kicker">🎮 Arena Arcade</span>
       <div style="font-size: 3.3rem; line-height: 1; margin: 6px 0;">${escapeHtml(meta.icon)}</div>
       <h2 class="overlay-title">${escapeHtml(meta.title)}</h2>
       <p class="overlay-desc">${escapeHtml(meta.shortRule)}</p>
-      ${mg.prompt ? `<div class="trivia-question-box">“${escapeHtml(mg.prompt)}”</div>` : ''}
+      ${introExtra}
       <div style="font-weight: 700; color: #86efac;">¡Preparaos en vuestros móviles!</div>
     `;
     return;
@@ -838,8 +847,26 @@ function renderMinigameOverlay(state) {
          </div>`
       : '';
 
-    const promptHtml = mg.id === 'GROUP_VOTE' && mg.prompt
+    const bombHtml = mg.id === 'OLD_YEAR_BOMB'
+      ? `<div class="bell-stage-tv ${mg.bombExploded ? 'state-red' : 'state-gold'}">
+           ${mg.bombExploded ? '💥 ¡BOOOOM! AÑO VIEJO EXPLOTADO' : '💣 Mecha encendida… ¡A ver quién aguanta más!'}
+         </div>`
+      : '';
+
+    const promptHtml = (mg.id === 'GROUP_VOTE' || mg.id === 'RESOLUTION_FACTORY') && mg.prompt
       ? `<div class="trivia-question-box">“${escapeHtml(mg.prompt)}”</div>`
+      : '';
+
+    const estHtml = mg.id === 'PRICE_IS_RIGHT' && mg.estimation
+      ? `<div class="trivia-question-box">${escapeHtml(mg.estimation.prompt)}</div>`
+      : '';
+
+    const stroopHtml = mg.id === 'STROOP_COLOR'
+      ? `<div class="mg-reward-banner">${mg.stroopMode === 'WORD' ? '📝 MODO: Pulsa lo que DICE LA PALABRA' : '🎨 MODO: Pulsa el COLOR DE LA TINTA'}</div>`
+      : '';
+
+    const impostorHtml = mg.id === 'DINNER_IMPOSTOR'
+      ? `<div class="mg-reward-banner">🤫 Mirad vuestra palabra secreta en el móvil y escribid <strong>1 pista</strong> sin delataros.</div>`
       : '';
 
     const triviaHtml = mg.id === 'TRIVIA_FLASH' && mg.question
@@ -874,8 +901,8 @@ function renderMinigameOverlay(state) {
         const label = completed ? `🍇 12/12 ${(Number(r.elapsedMs || 0) / 1000).toFixed(2)}s` : '⏳';
         return `<span class="sub-chip ${completed ? 'done' : ''}">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} ${label}</span>`;
       }
-      if (mg.id === 'BELL_REFLEX' && r && r.disqualified) {
-        return `<span class="sub-chip">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} ❌</span>`;
+      if ((mg.id === 'BELL_REFLEX' && r && r.disqualified) || (mg.id === 'OLD_YEAR_BOMB' && r && r.exploded)) {
+        return `<span class="sub-chip">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} 💥</span>`;
       }
       const done = Boolean(r);
       return `<span class="sub-chip ${done ? 'done' : ''}">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} ${done ? '✅' : '⏳'}</span>`;
@@ -883,26 +910,81 @@ function renderMinigameOverlay(state) {
 
     els.overlayCard.innerHTML = `
       <span class="overlay-kicker">🎮 En juego · ${escapeHtml(meta.title)}</span>
-      <h2 class="overlay-title">${mg.id === 'TRIVIA_FLASH' ? '¡Responde rápido!' : '¡Jugad en los móviles!'}</h2>
+      <h2 class="overlay-title">${mg.id === 'TRIVIA_FLASH' ? '¡Responde rápido!' : mg.id === 'RESOLUTION_FACTORY' ? '¡Escribid vuestro propósito!' : mg.id === 'DINNER_IMPOSTOR' ? '¡Escribid vuestra pista!' : '¡Jugad en los móviles!'}</h2>
       <p class="overlay-desc">${escapeHtml(meta.shortRule)}</p>
       ${promptHtml}
+      ${estHtml}
+      ${stroopHtml}
+      ${impostorHtml}
       ${triviaHtml}
       ${toastHtml}
       ${bellHtml}
+      ${bombHtml}
       <div class="submission-chips">${chips}</div>
+    `;
+    return;
+  }
+
+  if (mg.phase === 'VOTING') {
+    const entries = Array.isArray(mg.entries) ? mg.entries : [];
+    const cardsHtml = mg.id === 'RESOLUTION_FACTORY'
+      ? `
+        <div class="trivia-question-box">“${escapeHtml(mg.prompt || '')}”</div>
+        <div class="mg-entries-grid">
+          ${entries.map((e, idx) => `
+            <div class="mg-entry-card">
+              <span class="mg-entry-tag">OPCIÓN #${idx + 1}</span>
+              “${escapeHtml(e.text)}”
+            </div>
+          `).join('')}
+        </div>
+      `
+      : `
+        <div class="mg-entries-grid">
+          ${entries.map((e) => {
+            const p = playersMap[e.playerId];
+            return `
+              <div class="mg-entry-card">
+                <span class="mg-entry-tag">${p ? `${escapeHtml(p.emoji)} ${escapeHtml(p.name)}` : 'Jugador'}</span>
+                Pista: “${escapeHtml(e.clue)}”
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+    const voteChips = turnOrder.map((pid) => {
+      const p = playersMap[pid];
+      if (!p) return '';
+      const voted = Boolean(votes[pid]);
+      return `<span class="sub-chip ${voted ? 'done' : ''}">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} ${voted ? '🗳️' : '⏳'}</span>`;
+    }).join('');
+
+    els.overlayCard.innerHTML = `
+      <span class="overlay-kicker">🗳️ Fase de Votación · ${escapeHtml(meta.title)}</span>
+      <h2 class="overlay-title">${mg.id === 'DINNER_IMPOSTOR' ? '🕵️ ¿Quién es el Impostor?' : '✍️ ¡Votad vuestra favorita!'}</h2>
+      ${cardsHtml}
+      <div class="submission-chips">${voteChips}</div>
     `;
     return;
   }
 
   const winner = mg.winnerId ? playersMap[mg.winnerId] : null;
   const rows = Array.isArray(mg.ranking) ? mg.ranking : [];
-  const triviaRevealHtml = mg.id === 'TRIVIA_FLASH' && mg.question
-    ? (() => {
-        const idx = Number(mg.question.correctIndex);
-        const optText = mg.question.options?.[idx] ?? '';
-        return `<div class="mg-reward-banner">✅ Respuesta correcta: <strong>${letters[idx] || idx + 1}) ${escapeHtml(optText)}</strong></div>`;
-      })()
-    : '';
+  let revealHtml = '';
+  if (mg.id === 'TRIVIA_FLASH' && mg.question) {
+    const idx = Number(mg.question.correctIndex);
+    const optText = mg.question.options?.[idx] ?? '';
+    revealHtml = `<div class="mg-reward-banner">✅ Respuesta correcta: <strong>${letters[idx] || idx + 1}) ${escapeHtml(optText)}</strong></div>`;
+  } else if (mg.id === 'PRICE_IS_RIGHT' && mg.estimation) {
+    revealHtml = `<div class="mg-reward-banner">🎯 Valor exacto: <strong>${escapeHtml(mg.estimation.answer)}${escapeHtml(mg.estimation.unit || '')}</strong></div>`;
+  } else if (mg.id === 'DINNER_IMPOSTOR' && mg.impostorData) {
+    const imp = playersMap[mg.impostorData.impostorId];
+    revealHtml = `<div class="mg-reward-banner">🕵️ El impostor era <strong>${imp ? `${escapeHtml(imp.emoji)} ${escapeHtml(imp.name)}` : '?'}</strong> · Palabra: <strong>${escapeHtml(mg.impostorData.secretWord)}</strong> (Impostor: ${escapeHtml(mg.impostorData.decoyWord)})</div>`;
+  } else if (mg.id === 'OLD_YEAR_BOMB' && mg.bombFuseMs) {
+    revealHtml = `<div class="mg-reward-banner">💣 La bomba explotó a los <strong>${(Number(mg.bombFuseMs) / 1000).toFixed(2)}s</strong></div>`;
+  }
+
   const rewardBannerHtml = mg.rewardBanner
     ? `<div class="mg-reward-banner ${mg.earnedGift ? 'is-gift' : ''}">${escapeHtml(mg.rewardBanner)}</div>`
     : '';
@@ -911,7 +993,7 @@ function renderMinigameOverlay(state) {
     <span class="overlay-kicker">🏁 Resultado · ${escapeHtml(meta.title)}</span>
     <h2 class="overlay-title">${winner ? `🏆 ¡Gana ${escapeHtml(winner.emoji)} ${escapeHtml(winner.name)}!` : '😅 ¡Sin ganador!'}</h2>
     <p class="overlay-desc" style="margin-bottom: 8px;">${escapeHtml(mg.summary || '')}</p>
-    ${triviaRevealHtml}
+    ${revealHtml}
     ${rewardBannerHtml}
     <div class="results-list">
       ${rows.map((r, idx) => {
@@ -1683,9 +1765,12 @@ function clearArmedRemove() {
   }
 }
 
+let transitioningVotingNonce = null;
+
 async function launchMinigame(requestedType = 'RANDOM') {
   if (!roomState) return;
   clearMinigameTimers();
+  transitioningVotingNonce = null;
 
   const keys = Object.keys(MINIGAME_META);
   let chosen = requestedType;
@@ -1694,11 +1779,39 @@ async function launchMinigame(requestedType = 'RANDOM') {
     chosen = candidates[Math.floor(Math.random() * candidates.length)] || keys[0];
   }
 
+  const playersMap = roomState.players || {};
+  const turnOrder = normalizeTurnOrder(roomState.turnOrder, playersMap);
   const nonce = `mg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const seed = Math.floor(Math.random() * 900000) + 100000;
   const bellDelayMs = chosen === 'BELL_REFLEX' ? 2200 + Math.floor(Math.random() * 2800) : 0;
-  const prompt = chosen === 'GROUP_VOTE'
-    ? VOTING_PROMPTS[Math.floor(Math.random() * VOTING_PROMPTS.length)]
-    : '';
+  const bombFuseMs = chosen === 'OLD_YEAR_BOMB' ? 5200 + Math.floor(Math.random() * 7600) : 0;
+  const stroopMode = chosen === 'STROOP_COLOR' ? (Math.random() < 0.5 ? 'INK' : 'WORD') : '';
+
+  let prompt = '';
+  if (chosen === 'GROUP_VOTE') {
+    prompt = VOTING_PROMPTS[Math.floor(Math.random() * VOTING_PROMPTS.length)];
+  } else if (chosen === 'RESOLUTION_FACTORY') {
+    prompt = RESOLUTION_PROMPTS[Math.floor(Math.random() * RESOLUTION_PROMPTS.length)];
+  }
+
+  let estimation = null;
+  if (chosen === 'PRICE_IS_RIGHT' && Array.isArray(ESTIMATION_QUESTIONS) && ESTIMATION_QUESTIONS.length > 0) {
+    const pickedE = ESTIMATION_QUESTIONS[Math.floor(Math.random() * ESTIMATION_QUESTIONS.length)];
+    estimation = { ...pickedE };
+  }
+
+  let impostorData = null;
+  if (chosen === 'DINNER_IMPOSTOR' && Array.isArray(IMPOSTOR_PAIRS) && IMPOSTOR_PAIRS.length > 0) {
+    const pair = IMPOSTOR_PAIRS[Math.floor(Math.random() * IMPOSTOR_PAIRS.length)];
+    const impostorId = turnOrder.length > 0
+      ? turnOrder[Math.floor(Math.random() * turnOrder.length)]
+      : null;
+    impostorData = {
+      impostorId,
+      secretWord: pair.word,
+      decoyWord: pair.decoy
+    };
+  }
 
   let question = null;
   let nextUsedTrivia = null;
@@ -1723,13 +1836,21 @@ async function launchMinigame(requestedType = 'RANDOM') {
   const mgPayload = {
     id: chosen,
     nonce,
+    seed,
     phase: 'INTRO',
     prompt,
     question,
+    estimation,
+    stroopMode,
+    impostorData,
     bellDelayMs,
     bellLit: false,
+    bombFuseMs,
+    bombExploded: false,
     startedAt: Date.now(),
     results: null,
+    entries: null,
+    votes: null,
     winnerId: null,
     ranking: null,
     summary: '',
@@ -1763,9 +1884,83 @@ async function launchMinigame(requestedType = 'RANDOM') {
       }, bellDelayMs);
     }
 
-    const maxMs = MINIGAME_META[chosen]?.timeoutMs || 15000;
-    minigameTimer = setTimeout(() => finishMinigame(nonce, true), maxMs);
+    if (chosen === 'OLD_YEAR_BOMB') {
+      bellFlashTimer = setTimeout(async () => {
+        if (!roomState || roomState.minigame?.nonce !== nonce || roomState.minigame?.phase !== 'PLAYING') return;
+        soundEngine.playBuzzer();
+        await client.updatePath('minigame', { bombExploded: true });
+        minigameTimer = setTimeout(() => finishMinigame(nonce, false), 1400);
+      }, bombFuseMs);
+      return;
+    }
+
+    const maxMs = MINIGAME_META[chosen]?.timeoutMs || 16000;
+    if (MINIGAME_META[chosen]?.twoPhase) {
+      minigameTimer = setTimeout(() => advanceMinigameToVoting(nonce), maxMs);
+    } else {
+      minigameTimer = setTimeout(() => finishMinigame(nonce, true), maxMs);
+    }
   }, 2600);
+}
+
+async function advanceMinigameToVoting(expectedNonce = null) {
+  const activeNonce = expectedNonce || roomState?.minigame?.nonce || null;
+  if (activeNonce && transitioningVotingNonce === activeNonce) return;
+  if (activeNonce) transitioningVotingNonce = activeNonce;
+
+  try {
+    const latest = await client.getOnce('');
+    if (!latest || latest.meta?.status !== 'MINIGAME' || !latest.minigame) return;
+    const mg = latest.minigame;
+    if (expectedNonce && mg.nonce !== expectedNonce) return;
+    if (mg.phase !== 'PLAYING') return;
+
+    clearMinigameTimers();
+
+    const playersMap = latest.players || {};
+    const turnOrder = normalizeTurnOrder(latest.turnOrder, playersMap);
+    const results = mg.results || {};
+    let entries = [];
+
+    if (mg.id === 'RESOLUTION_FACTORY') {
+      entries = turnOrder
+        .filter((pid) => results[pid] && String(results[pid].text || '').trim())
+        .map((pid) => ({
+          id: `ent_${pid}`,
+          authorId: pid,
+          text: String(results[pid].text).trim().slice(0, 80)
+        }));
+      // Barajar de forma anónima
+      for (let i = entries.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [entries[i], entries[j]] = [entries[j], entries[i]];
+      }
+      if (entries.length === 0) {
+        await finishMinigame(mg.nonce, true);
+        return;
+      }
+    } else if (mg.id === 'DINNER_IMPOSTOR') {
+      entries = turnOrder.map((pid) => ({
+        playerId: pid,
+        clue: String(results[pid]?.clue || '…sin pista…').trim().slice(0, 32)
+      }));
+    }
+
+    soundEngine.playCountdownTick(true);
+    await client.updatePath('minigame', {
+      phase: 'VOTING',
+      entries,
+      votes: null,
+      votingAt: Date.now()
+    });
+
+    const voteMaxMs = MINIGAME_META[mg.id]?.votingTimeoutMs || 22000;
+    minigameTimer = setTimeout(() => finishMinigame(mg.nonce, true), voteMaxMs);
+  } finally {
+    if (activeNonce && transitioningVotingNonce === activeNonce) {
+      transitioningVotingNonce = null;
+    }
+  }
 }
 
 async function finishMinigame(expectedNonce = null, forced = false) {
@@ -1931,6 +2126,189 @@ async function finishMinigame(expectedNonce = null, forced = false) {
         summary = `¡Brindis en ${list[0].positionPct.toFixed(1)}% (Δ ${list[0].errorPct.toFixed(2)}%)!`;
       } else {
         summary = 'Nadie brindó a tiempo.';
+      }
+    } else if (mg.id === 'OLD_YEAR_BOMB') {
+      const fuse = Number(mg.bombFuseMs || 8000);
+      const list = turnOrder.map((pid) => {
+        const r = results[pid];
+        if (!r || r.exploded || typeof r.elapsedMs !== 'number' || r.elapsedMs >= fuse) {
+          return { playerId: pid, safe: false, elapsedMs: -1, detail: '💥 Explotó (0 pts)' };
+        }
+        const pts = Math.round(r.elapsedMs / 10);
+        return {
+          playerId: pid,
+          safe: true,
+          elapsedMs: Number(r.elapsedMs),
+          detail: `${(Number(r.elapsedMs) / 1000).toFixed(2)}s (${pts} pts)`
+        };
+      }).sort((a, b) => (a.safe !== b.safe ? (a.safe ? -1 : 1) : b.elapsedMs - a.elapsedMs));
+      ranking = list;
+      if (list[0] && list[0].safe) {
+        winnerId = list[0].playerId;
+        summary = `¡Aguantó hasta ${(list[0].elapsedMs / 1000).toFixed(2)}s antes del BOOM!`;
+      } else {
+        summary = '💥 ¡Todos volaron por los aires con el Año Viejo!';
+      }
+    } else if (mg.id === 'PRICE_IS_RIGHT') {
+      const ans = Number(mg.estimation?.answer ?? 0);
+      const unit = mg.estimation?.unit || '';
+      const list = turnOrder.map((pid) => {
+        const r = results[pid];
+        if (!r || typeof r.guess !== 'number') {
+          return { playerId: pid, diff: Infinity, submittedAt: Infinity, detail: 'Sin respuesta' };
+        }
+        const diff = Math.abs(Number(r.guess) - ans);
+        return {
+          playerId: pid,
+          diff,
+          submittedAt: r.submittedAt || 0,
+          detail: `${r.guess}${unit} (Δ ${diff})`
+        };
+      }).sort((a, b) => a.diff - b.diff || a.submittedAt - b.submittedAt);
+      ranking = list;
+      if (list[0] && Number.isFinite(list[0].diff)) {
+        winnerId = list[0].playerId;
+        summary = `¡Más cerca del ${ans}${unit} (${list[0].detail})!`;
+      } else {
+        summary = 'Nadie envió estimación.';
+      }
+    } else if (mg.id === 'STROOP_COLOR') {
+      const list = turnOrder.map((pid) => {
+        const r = results[pid];
+        if (!r || typeof r.score !== 'number') {
+          return { playerId: pid, score: -999, wrong: 999, detail: 'Sin respuesta' };
+        }
+        return {
+          playerId: pid,
+          score: Number(r.score),
+          wrong: Number(r.wrongCount || 0),
+          detail: `${r.score} pts (${r.correctCount || 0}✅ / ${r.wrongCount || 0}❌)`
+        };
+      }).sort((a, b) => b.score - a.score || a.wrong - b.wrong);
+      ranking = list;
+      if (list[0] && list[0].score > -999) {
+        winnerId = list[0].playerId;
+        summary = `¡Vista de águila con ${list[0].score} puntos en el Test de Stroop!`;
+      } else {
+        summary = 'Nadie completó el reto de colores.';
+      }
+    } else if (mg.id === 'RESOLUTION_FACTORY') {
+      const entries = Array.isArray(mg.entries) ? mg.entries : [];
+      const votes = mg.votes || {};
+      const counts = {};
+      entries.forEach((e) => { counts[e.id] = 0; });
+      for (const v of Object.values(votes)) {
+        if (v && v.entryId && counts[v.entryId] !== undefined) counts[v.entryId] += 1;
+      }
+      const list = entries.map((e) => ({
+        playerId: e.authorId,
+        votes: counts[e.id] || 0,
+        detail: `${counts[e.id] || 0} voto${counts[e.id] === 1 ? '' : 's'} — “${e.text.slice(0, 26)}${e.text.length > 26 ? '…' : ''}”`
+      })).sort((a, b) => b.votes - a.votes);
+      ranking = list;
+      if (list[0] && list[0].votes > 0) {
+        const top = list[0].votes;
+        const tied = list.filter((x) => x.votes === top);
+        winnerId = tied[Math.floor(Math.random() * tied.length)].playerId;
+        summary = `¡Propósito más votado con ${top} voto${top === 1 ? '' : 's'}!`;
+      } else if (list[0]) {
+        winnerId = list[0].playerId;
+        summary = 'Sin votos: ¡gana el propósito más rápido!';
+      } else {
+        summary = 'Nadie escribió un propósito a tiempo.';
+      }
+    } else if (mg.id === 'DINNER_IMPOSTOR') {
+      const impId = mg.impostorData?.impostorId || null;
+      const votes = mg.votes || {};
+      const voteCounts = {};
+      turnOrder.forEach((pid) => { voteCounts[pid] = 0; });
+      const impVoters = [];
+      for (const [voterId, v] of Object.entries(votes)) {
+        if (v && v.targetId && voteCounts[v.targetId] !== undefined) {
+          voteCounts[v.targetId] += 1;
+          if (v.targetId === impId) {
+            impVoters.push({ voterId, submittedAt: v.submittedAt || Infinity });
+          }
+        }
+      }
+      const maxVotes = Math.max(0, ...Object.values(voteCounts));
+      const topSuspects = Object.keys(voteCounts).filter((pid) => voteCounts[pid] === maxVotes && maxVotes > 0);
+      const caught = impId && topSuspects.length === 1 && topSuspects[0] === impId;
+
+      if (caught && impVoters.length > 0) {
+        impVoters.sort((a, b) => a.submittedAt - b.submittedAt);
+        winnerId = impVoters[0].voterId;
+        summary = `¡Impostor cazado con ${maxVotes} voto${maxVotes === 1 ? '' : 's'}! Gana el detective más rápido.`;
+      } else if (impId && playersMap[impId]) {
+        winnerId = impId;
+        summary = '🕵️ ¡El impostor engañó a la mesa y escapó sin ser descubierto!';
+      } else {
+        summary = 'Ronda de impostor cerrada.';
+      }
+      ranking = turnOrder.map((pid) => ({
+        playerId: pid,
+        votes: voteCounts[pid] || 0,
+        detail: `${pid === impId ? '🕵️ IMPOSTOR · ' : ''}${voteCounts[pid] || 0} voto${voteCounts[pid] === 1 ? '' : 's'}`
+      })).sort((a, b) => b.votes - a.votes);
+    } else if (mg.id === 'SIMON_PARTY') {
+      const list = turnOrder.map((pid) => {
+        const r = results[pid];
+        if (!r || typeof r.totalCorrect !== 'number') {
+          return { playerId: pid, totalCorrect: -1, elapsedMs: Infinity, detail: 'Sin respuesta' };
+        }
+        return {
+          playerId: pid,
+          totalCorrect: Number(r.totalCorrect),
+          elapsedMs: Number(r.elapsedMs || 0),
+          detail: `${r.totalCorrect} pasos (Ronda ${r.maxRound || 1})`
+        };
+      }).sort((a, b) => b.totalCorrect - a.totalCorrect || a.elapsedMs - b.elapsedMs);
+      ranking = list;
+      if (list[0] && list[0].totalCorrect >= 0) {
+        winnerId = list[0].playerId;
+        summary = `¡Memoria de acero con ${list[0].totalCorrect} pasos correctos!`;
+      } else {
+        summary = 'Nadie completó la secuencia.';
+      }
+    } else if (mg.id === 'QUICK_MATH') {
+      const list = turnOrder.map((pid) => {
+        const r = results[pid];
+        if (!r || typeof r.score !== 'number') {
+          return { playerId: pid, score: -1, wrong: 999, detail: 'Sin respuesta' };
+        }
+        return {
+          playerId: pid,
+          score: Number(r.score),
+          wrong: Number(r.wrongCount || 0),
+          detail: `${r.score} aciertos`
+        };
+      }).sort((a, b) => b.score - a.score || a.wrong - b.wrong);
+      ranking = list;
+      if (list[0] && list[0].score >= 0) {
+        winnerId = list[0].playerId;
+        summary = `¡Calculadora humana con ${list[0].score} operaciones en 18s!`;
+      } else {
+        summary = 'Nadie resolvió operaciones.';
+      }
+    } else if (mg.id === 'DANCE_FREEZE') {
+      const list = turnOrder.map((pid) => {
+        const r = results[pid];
+        if (!r || typeof r.score !== 'number') {
+          return { playerId: pid, score: -999, penalties: 999, detail: 'Sin bailar' };
+        }
+        return {
+          playerId: pid,
+          score: Number(r.score),
+          penalties: Number(r.freezePenalties || 0),
+          detail: `${r.score} pts (${r.freezePenalties || 0} 🧊)`
+        };
+      }).sort((a, b) => b.score - a.score || a.penalties - b.penalties);
+      ranking = list;
+      if (list[0] && list[0].score > -999) {
+        winnerId = list[0].playerId;
+        summary = `¡Rey de la pista con ${list[0].score} puntos!`;
+      } else {
+        summary = 'Nadie bailó en la pista.';
       }
     }
 
@@ -2318,8 +2696,14 @@ els.hostSkipBtn.addEventListener('click', async () => {
 
 els.hostForceMgEndBtn.addEventListener('click', async () => {
   if (!roomState || roomState.meta?.status !== 'MINIGAME') return;
+  const mg = roomState.minigame;
+  if (mg && MINIGAME_META[mg.id]?.twoPhase && mg.phase === 'PLAYING' && Object.keys(mg.results || {}).length > 0) {
+    showToast('🗳️ Pasando a la fase de votación…', 'gold', 2000);
+    await advanceMinigameToVoting(mg.nonce);
+    return;
+  }
   showToast('⏹️ Minijuego cerrado por el anfitrión.', 'gold', 2000);
-  await finishMinigame(roomState.minigame?.nonce, true);
+  await finishMinigame(mg?.nonce, true);
 });
 
 els.hostLaunchMgBtn.addEventListener('click', async () => {
@@ -2392,7 +2776,18 @@ async function connectToRoom(targetCode) {
       const turnOrder = normalizeTurnOrder(state.turnOrder, state.players || {});
       const results = state.minigame.results || {};
       const allAnswered = turnOrder.length > 0 && turnOrder.every((pid) => Boolean(results[pid]));
-      if (allAnswered) finishMinigame(state.minigame.nonce, false);
+      if (allAnswered) {
+        if (MINIGAME_META[state.minigame.id]?.twoPhase) {
+          advanceMinigameToVoting(state.minigame.nonce);
+        } else {
+          finishMinigame(state.minigame.nonce, false);
+        }
+      }
+    } else if (status === 'MINIGAME' && state.minigame?.phase === 'VOTING') {
+      const turnOrder = normalizeTurnOrder(state.turnOrder, state.players || {});
+      const votes = state.minigame.votes || {};
+      const allVoted = turnOrder.length > 0 && turnOrder.every((pid) => Boolean(votes[pid]));
+      if (allVoted) finishMinigame(state.minigame.nonce, false);
     }
   });
 }

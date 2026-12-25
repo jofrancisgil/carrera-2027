@@ -696,6 +696,12 @@ function renderMobileMinigame(state) {
     return;
   }
 
+  if (mg.phase === 'VOTING') {
+    vibrate(60);
+    renderMobileMinigameVoting(state, mg);
+    return;
+  }
+
   // PHASE: PLAYING
   vibrate(70);
 
@@ -724,12 +730,32 @@ function renderMobileMinigame(state) {
     runTriviaFlashMobile(mg);
   } else if (mg.id === 'TOAST_BALANCE') {
     runToastBalanceMobile(mg);
+  } else if (mg.id === 'OLD_YEAR_BOMB') {
+    runOldYearBombMobile(mg);
+  } else if (mg.id === 'PRICE_IS_RIGHT') {
+    runPriceIsRightMobile(mg);
+  } else if (mg.id === 'STROOP_COLOR') {
+    runStroopColorMobile(mg);
+  } else if (mg.id === 'RESOLUTION_FACTORY') {
+    runResolutionFactoryMobile(mg);
+  } else if (mg.id === 'DINNER_IMPOSTOR') {
+    runDinnerImpostorMobile(mg);
+  } else if (mg.id === 'SIMON_PARTY') {
+    runSimonPartyMobile(mg);
+  } else if (mg.id === 'QUICK_MATH') {
+    runQuickMathMobile(mg);
+  } else if (mg.id === 'DANCE_FREEZE') {
+    runDanceFreezeMobile(mg);
   }
 }
 
 function submitMinigameResult(nonce, payload) {
   submittedMgNonces.add(nonce);
   return activeClient.setPath(`minigame/results/${myPlayerId}`, payload);
+}
+
+function submitMinigameVote(payload) {
+  return activeClient.setPath(`minigame/votes/${myPlayerId}`, payload);
 }
 
 function runBlindTimerMobile(mg) {
@@ -1275,6 +1301,742 @@ function runToastBalanceMobile(mg) {
 
   localMgCleanup = () => {
     stopped = true;
+    cancelAnimationFrame(rafId);
+  };
+}
+
+function createSeededRng(seed) {
+  let s = (Number(seed) || 123456) >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function renderMobileMinigameVoting(state, mg) {
+  if (mg.votes?.[myPlayerId]) {
+    els.stage.innerHTML = `
+      <div class="m-card" style="text-align:center;">
+        <div style="font-size:2.6rem;">🗳️✅</div>
+        <h2 style="margin:6px 0; font-family:var(--font-pixel); font-size:0.86rem;">Voto enviado</h2>
+        <p style="margin:0; color:var(--text-muted);">Esperando al resto de la mesa…</p>
+      </div>
+    `;
+    return;
+  }
+
+  const entries = Array.isArray(mg.entries) ? mg.entries : [];
+  if (mg.id === 'RESOLUTION_FACTORY') {
+    const votable = entries.length > 1
+      ? entries.filter((e) => e.authorId !== myPlayerId)
+      : entries;
+    els.stage.innerHTML = `
+      <div class="m-card" style="border-color: var(--gold-300);">
+        <div style="font-size:0.82rem; font-weight:700; color:var(--gold-300); margin-bottom:6px;">✍️ VOTA LA MEJOR RESPUESTA</div>
+        <div class="m-choice-list">
+          ${votable.map((e, idx) => `
+            <button class="m-choice-btn" type="button" data-vote-entry="${escapeHtml(e.id)}">
+              <span><strong>#${idx + 1}</strong> “${escapeHtml(e.text)}”</span>
+              <span style="color:var(--gold-300);">Votar →</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    els.stage.querySelectorAll('[data-vote-entry]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        vibrate(55);
+        const entryId = btn.dataset.voteEntry;
+        els.stage.innerHTML = `<div class="m-card" style="text-align:center;"><div style="font-size:2.4rem;">🗳️✅</div><p>Voto registrado…</p></div>`;
+        await submitMinigameVote({ entryId, submittedAt: Date.now() });
+      });
+    });
+    return;
+  }
+
+  // DINNER_IMPOSTOR voting
+  const playersMap = state.players || {};
+  const turnOrder = normalizeTurnOrder(state.turnOrder, playersMap);
+  const candidates = turnOrder
+    .map((pid) => playersMap[pid])
+    .filter((p) => p && (turnOrder.length < 2 || p.id !== myPlayerId));
+  const clueByPid = {};
+  entries.forEach((e) => { clueByPid[e.playerId] = e.clue; });
+
+  els.stage.innerHTML = `
+    <div class="m-card" style="border-color: #fb7185;">
+      <div style="font-size:0.82rem; font-weight:700; color:#fda4af; margin-bottom:6px;">🕵️ ¿QUIÉN ES EL IMPOSTOR?</div>
+      <div class="m-choice-list">
+        ${candidates.map((c) => `
+          <button class="m-choice-btn" type="button" data-vote-imp="${escapeHtml(c.id)}">
+            <div>
+              <div>${escapeHtml(c.emoji)} ${escapeHtml(c.name)}</div>
+              <div class="m-choice-sub">Pista: “${escapeHtml(clueByPid[c.id] || '…')}”</div>
+            </div>
+            <span style="color:#fda4af;">Acusar →</span>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+  els.stage.querySelectorAll('[data-vote-imp]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      vibrate(65);
+      const targetId = btn.dataset.voteImp;
+      els.stage.innerHTML = `<div class="m-card" style="text-align:center;"><div style="font-size:2.4rem;">🕵️✅</div><p>Sospechoso señalado…</p></div>`;
+      await submitMinigameVote({ targetId, submittedAt: Date.now() });
+    });
+  });
+}
+
+function runOldYearBombMobile(mg) {
+  const fuseMs = Number(mg.bombFuseMs || 8000);
+  els.stage.innerHTML = `
+    <div class="m-card" style="text-align:center; border-color: var(--gold-300);">
+      <div style="font-weight:700; color:var(--gold-300);">💣 LA BOMBA DEL AÑO VIEJO</div>
+      <div id="mg-bomb-pts" class="mg-bomb-score">0 PTS</div>
+      <p id="mg-bomb-hint" style="margin:0 0 12px; color:var(--text-muted); font-size:0.9rem;">
+        ¡Aguanta todo lo que puedas y pulsa SOLTAR antes de que explote!
+      </p>
+      <button id="mg-bomb-bail-btn" class="btn btn-danger m-big-action-btn" style="min-height:145px;" type="button">
+        <span style="font-size:2.6rem;">🏃💨</span>
+        <span>¡SOLTAR YA!</span>
+      </button>
+    </div>
+  `;
+
+  const ptsEl = document.getElementById('mg-bomb-pts');
+  const hintEl = document.getElementById('mg-bomb-hint');
+  const btn = document.getElementById('mg-bomb-bail-btn');
+  const startPerf = performance.now();
+  let done = false;
+  let rafId = null;
+
+  const explode = async () => {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(rafId);
+    vibrate([220, 60, 220]);
+    soundEngine.playBuzzer();
+    ptsEl.textContent = '💥 BOOM (0 PTS)';
+    hintEl.textContent = '¡Te explotó la bomba del Año Viejo en las manos!';
+    btn.disabled = true;
+    btn.textContent = '💥 Explotaste';
+    await submitMinigameResult(mg.nonce, {
+      exploded: true,
+      elapsedMs: fuseMs,
+      submittedAt: Date.now()
+    });
+  };
+
+  const loop = () => {
+    if (done) return;
+    const elapsed = performance.now() - startPerf;
+    if (elapsed >= fuseMs) {
+      explode();
+      return;
+    }
+    ptsEl.textContent = `${Math.round(elapsed / 10)} PTS`;
+    rafId = requestAnimationFrame(loop);
+  };
+  rafId = requestAnimationFrame(loop);
+
+  btn.addEventListener('pointerdown', async (ev) => {
+    if (done) return;
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    done = true;
+    cancelAnimationFrame(rafId);
+    const elapsedMs = Math.round(performance.now() - startPerf);
+    vibrate(60);
+    soundEngine.playChestOpen();
+    ptsEl.textContent = `✅ ${Math.round(elapsedMs / 10)} PTS`;
+    hintEl.textContent = `¡Te salvaste en ${(elapsedMs / 1000).toFixed(2)}s!`;
+    btn.disabled = true;
+    btn.textContent = '✅ A salvo';
+    await submitMinigameResult(mg.nonce, {
+      exploded: false,
+      elapsedMs,
+      submittedAt: Date.now()
+    });
+  });
+
+  localMgCleanup = () => {
+    done = true;
+    cancelAnimationFrame(rafId);
+  };
+}
+
+function runPriceIsRightMobile(mg) {
+  const est = mg.estimation || { prompt: 'Adivina el número', min: 0, max: 100, step: 1, unit: '' };
+  const min = Number(est.min ?? 0);
+  const max = Number(est.max ?? 100);
+  const step = Number(est.step ?? 1);
+  const unit = est.unit || '';
+  const initial = Math.round(((min + max) / 2) / step) * step;
+
+  els.stage.innerHTML = `
+    <div class="m-card" style="text-align:center; border-color: var(--gold-300);">
+      <div style="font-size:0.82rem; font-weight:700; color:var(--gold-300); margin-bottom:6px;">🎯 ADIVINA EL NÚMERO</div>
+      <div class="mg-trivia-prompt">${escapeHtml(est.prompt)}</div>
+      <div id="mg-est-val" class="mg-bomb-score">${initial}${escapeHtml(unit)}</div>
+      <input id="mg-est-slider" class="mg-range-slider" type="range" min="${min}" max="${max}" step="${step}" value="${initial}" />
+      <div class="mg-est-controls">
+        <button id="mg-est-minus" class="btn btn-ghost" type="button">−${step}</button>
+        <button id="mg-est-plus" class="btn btn-ghost" type="button">+${step}</button>
+      </div>
+      <button id="mg-est-send" class="btn btn-gold" style="width:100%; padding:14px;" type="button">✅ Enviar estimación</button>
+    </div>
+  `;
+
+  const valEl = document.getElementById('mg-est-val');
+  const slider = document.getElementById('mg-est-slider');
+  const minusBtn = document.getElementById('mg-est-minus');
+  const plusBtn = document.getElementById('mg-est-plus');
+  const sendBtn = document.getElementById('mg-est-send');
+
+  const sync = (v) => {
+    const clamped = Math.max(min, Math.min(max, Number(v)));
+    slider.value = String(clamped);
+    valEl.textContent = `${clamped}${unit}`;
+  };
+
+  slider.addEventListener('input', () => sync(slider.value));
+  minusBtn.addEventListener('click', () => sync(Number(slider.value) - step));
+  plusBtn.addEventListener('click', () => sync(Number(slider.value) + step));
+  sendBtn.addEventListener('click', async () => {
+    const guess = Number(slider.value);
+    sendBtn.disabled = true;
+    vibrate(55);
+    soundEngine.playDiceLand();
+    await submitMinigameResult(mg.nonce, { guess, submittedAt: Date.now() });
+  });
+}
+
+function runStroopColorMobile(mg) {
+  const durationMs = MINIGAME_META.STROOP_COLOR.durationMs || 18000;
+  const mode = mg.stroopMode === 'WORD' ? 'WORD' : 'INK';
+  const colors = [
+    { key: 'RED', label: 'ROJO', hex: '#ef4444' },
+    { key: 'BLUE', label: 'AZUL', hex: '#38bdf8' },
+    { key: 'GREEN', label: 'VERDE', hex: '#22c55e' },
+    { key: 'GOLD', label: 'AMARILLO', hex: '#facc15' }
+  ];
+  const rng = createSeededRng(mg.seed);
+
+  els.stage.innerHTML = `
+    <div class="m-card" style="text-align:center; border-color: var(--gold-300);">
+      <div class="mg-grapes-hud">
+        <span id="mg-stroop-score" style="color:var(--gold-300);">Puntos: 0</span>
+        <span id="mg-stroop-time" class="mono" style="font-size:0.75rem;">18.0s</span>
+      </div>
+      <div style="font-size:0.86rem; font-weight:700; color:#86efac;">
+        ${mode === 'WORD' ? '📝 Pulsa lo que DICE LA PALABRA' : '🎨 Pulsa el COLOR DE LA TINTA'}
+      </div>
+      <div id="mg-stroop-word" class="mg-stroop-word">ROJO</div>
+      <div class="mg-color-grid">
+        ${colors.map((c) => `
+          <button class="mg-color-btn" type="button" data-color="${c.key}" style="background:${c.hex};">
+            ${c.label}
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+
+  const scoreEl = document.getElementById('mg-stroop-score');
+  const timeEl = document.getElementById('mg-stroop-time');
+  const wordEl = document.getElementById('mg-stroop-word');
+  const btns = els.stage.querySelectorAll('[data-color]');
+
+  let score = 0;
+  let correctCount = 0;
+  let wrongCount = 0;
+  let currentAnswer = 'RED';
+  let finished = false;
+  let rafId = null;
+  const startPerf = performance.now();
+
+  const nextPrompt = () => {
+    const wordObj = colors[Math.floor(rng() * colors.length)];
+    let inkObj = colors[Math.floor(rng() * colors.length)];
+    if (inkObj.key === wordObj.key) {
+      inkObj = colors[(colors.indexOf(wordObj) + 1 + Math.floor(rng() * 3)) % colors.length];
+    }
+    wordEl.textContent = wordObj.label;
+    wordEl.style.color = inkObj.hex;
+    currentAnswer = mode === 'WORD' ? wordObj.key : inkObj.key;
+  };
+  nextPrompt();
+
+  const finish = async () => {
+    if (finished) return;
+    finished = true;
+    cancelAnimationFrame(rafId);
+    btns.forEach((b) => { b.disabled = true; });
+    vibrate([70, 40, 70]);
+    await submitMinigameResult(mg.nonce, {
+      score,
+      correctCount,
+      wrongCount,
+      submittedAt: Date.now()
+    });
+  };
+
+  const loop = () => {
+    if (finished) return;
+    const rem = Math.max(0, durationMs - (performance.now() - startPerf));
+    timeEl.textContent = `${(rem / 1000).toFixed(1)}s`;
+    if (rem <= 0) {
+      finish();
+      return;
+    }
+    rafId = requestAnimationFrame(loop);
+  };
+  rafId = requestAnimationFrame(loop);
+
+  btns.forEach((btn) => {
+    btn.addEventListener('pointerdown', (ev) => {
+      if (finished) return;
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      if (btn.dataset.color === currentAnswer) {
+        score += 1;
+        correctCount += 1;
+        soundEngine.playStep(correctCount);
+      } else {
+        score = Math.max(0, score - 1);
+        wrongCount += 1;
+        vibrate(90);
+        soundEngine.playBuzzer();
+      }
+      scoreEl.textContent = `Puntos: ${score}`;
+      nextPrompt();
+    });
+  });
+
+  localMgCleanup = () => {
+    finished = true;
+    cancelAnimationFrame(rafId);
+  };
+}
+
+function runResolutionFactoryMobile(mg) {
+  els.stage.innerHTML = `
+    <div class="m-card" style="border-color: var(--gold-300);">
+      <div style="font-size:0.82rem; font-weight:700; color:var(--gold-300); margin-bottom:6px;">✍️ FÁBRICA DE PROPÓSITOS</div>
+      <div class="mg-trivia-prompt">“${escapeHtml(mg.prompt || 'En 2027 prometo…')}”</div>
+      <input id="mg-res-input" class="m-input" type="text" maxlength="75" placeholder="Escribe tu remate gracioso…" autocomplete="off" />
+      <button id="mg-res-send" class="btn btn-gold" style="width:100%; margin-top:12px; padding:14px;" type="button">
+        🚀 Enviar anónimamente
+      </button>
+    </div>
+  `;
+
+  const inputEl = document.getElementById('mg-res-input');
+  const sendBtn = document.getElementById('mg-res-send');
+  setTimeout(() => inputEl.focus(), 60);
+
+  const send = async () => {
+    const text = inputEl.value.trim();
+    if (!text) return;
+    sendBtn.disabled = true;
+    inputEl.disabled = true;
+    vibrate(50);
+    soundEngine.playJoin();
+    await submitMinigameResult(mg.nonce, { text, submittedAt: Date.now() });
+  };
+
+  sendBtn.addEventListener('click', send);
+  inputEl.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') send();
+  });
+}
+
+function runDinnerImpostorMobile(mg) {
+  const imp = mg.impostorData || {};
+  const isImp = imp.impostorId === myPlayerId;
+  els.stage.innerHTML = `
+    <div class="m-card" style="border-color:${isImp ? '#fb7185' : 'var(--gold-300)'};">
+      <div style="font-size:0.82rem; font-weight:700; color:var(--gold-300); margin-bottom:8px;">🕵️ EL IMPOSTOR DE LA CENA</div>
+      <div class="mg-impostor-badge ${isImp ? 'is-impostor' : ''}">
+        ${isImp
+          ? `🕵️ ¡ERES EL IMPOSTOR!<br/><span style="font-size:0.9rem;">Palabra parecida: <strong>${escapeHtml(imp.decoyWord || '?')}</strong></span>`
+          : `🤫 Palabra secreta:<br/><strong style="font-size:1.35rem; color:var(--gold-300);">${escapeHtml(imp.secretWord || '?')}</strong>`}
+      </div>
+      <input id="mg-imp-input" class="m-input" type="text" maxlength="24" placeholder="Escribe 1 palabra pista…" autocomplete="off" />
+      <button id="mg-imp-send" class="btn btn-gold" style="width:100%; margin-top:12px; padding:14px;" type="button">
+        Enviar pista
+      </button>
+    </div>
+  `;
+
+  const inputEl = document.getElementById('mg-imp-input');
+  const sendBtn = document.getElementById('mg-imp-send');
+  setTimeout(() => inputEl.focus(), 60);
+
+  const send = async () => {
+    const clue = inputEl.value.trim();
+    if (!clue) return;
+    sendBtn.disabled = true;
+    inputEl.disabled = true;
+    vibrate(50);
+    soundEngine.playJoin();
+    await submitMinigameResult(mg.nonce, { clue, submittedAt: Date.now() });
+  };
+
+  sendBtn.addEventListener('click', send);
+  inputEl.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') send();
+  });
+}
+
+function runSimonPartyMobile(mg) {
+  const durationMs = MINIGAME_META.SIMON_PARTY.durationMs || 22000;
+  const rng = createSeededRng(mg.seed);
+  const fullSeq = Array.from({ length: 24 }, () => Math.floor(rng() * 4));
+  const pads = [
+    { idx: 0, bg: '#e11d48', icon: '🔴', freq: 392 },
+    { idx: 1, bg: '#2563eb', icon: '🔵', freq: 523.25 },
+    { idx: 2, bg: '#16a34a', icon: '🟢', freq: 659.25 },
+    { idx: 3, bg: '#d97706', icon: '🟡', freq: 783.99 }
+  ];
+
+  els.stage.innerHTML = `
+    <div class="m-card" style="text-align:center; border-color: var(--gold-300);">
+      <div class="mg-grapes-hud">
+        <span id="mg-simon-status" style="color:var(--gold-300);">👀 Mira la secuencia…</span>
+        <span id="mg-simon-time" class="mono" style="font-size:0.75rem;">22.0s</span>
+      </div>
+      <div class="mg-simon-grid">
+        ${pads.map((p) => `
+          <button class="mg-simon-pad" type="button" data-pad="${p.idx}" style="background:${p.bg};">
+            ${p.icon}
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+
+  const statusEl = document.getElementById('mg-simon-status');
+  const timeEl = document.getElementById('mg-simon-time');
+  const padBtns = [...els.stage.querySelectorAll('[data-pad]')];
+  const startPerf = performance.now();
+
+  let roundLen = 3;
+  let stepPos = 0;
+  let totalCorrect = 0;
+  let accepting = false;
+  let done = false;
+  let rafId = null;
+  const timeouts = [];
+
+  const schedule = (fn, ms) => {
+    const id = setTimeout(fn, ms);
+    timeouts.push(id);
+  };
+
+  const finish = async (reason) => {
+    if (done) return;
+    done = true;
+    accepting = false;
+    cancelAnimationFrame(rafId);
+    timeouts.forEach(clearTimeout);
+    statusEl.textContent = reason;
+    await submitMinigameResult(mg.nonce, {
+      maxRound: Math.max(1, roundLen - 2),
+      totalCorrect,
+      elapsedMs: Math.round(performance.now() - startPerf),
+      submittedAt: Date.now()
+    });
+  };
+
+  const flashPad = (idx, ms = 280) => {
+    const btn = padBtns[idx];
+    if (!btn) return;
+    btn.classList.add('is-lit');
+    soundEngine.playTone({ freq: pads[idx].freq, duration: 0.14, type: 'square', gain: 0.07 });
+    schedule(() => btn.classList.remove('is-lit'), ms);
+  };
+
+  const playSequence = () => {
+    if (done) return;
+    accepting = false;
+    stepPos = 0;
+    statusEl.textContent = `👀 Ronda ${roundLen - 2} (${roundLen} pasos)…`;
+    for (let i = 0; i < roundLen; i++) {
+      schedule(() => {
+        if (!done) flashPad(fullSeq[i], 280);
+      }, 360 + i * 440);
+    }
+    schedule(() => {
+      if (!done) {
+        accepting = true;
+        statusEl.textContent = `👆 ¡Repite (${roundLen} pasos)!`;
+      }
+    }, 360 + roundLen * 440);
+  };
+
+  padBtns.forEach((btn) => {
+    btn.addEventListener('pointerdown', (ev) => {
+      if (!accepting || done) return;
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      const idx = Number(btn.dataset.pad);
+      flashPad(idx, 180);
+      if (idx === fullSeq[stepPos]) {
+        totalCorrect += 1;
+        stepPos += 1;
+        if (stepPos >= roundLen) {
+          vibrate(45);
+          roundLen = Math.min(fullSeq.length, roundLen + 1);
+          accepting = false;
+          schedule(playSequence, 450);
+        }
+      } else {
+        vibrate([160, 50, 160]);
+        soundEngine.playBuzzer();
+        finish(`❌ Fallo tras ${totalCorrect} pasos`);
+      }
+    });
+  });
+
+  const loop = () => {
+    if (done) return;
+    const rem = Math.max(0, durationMs - (performance.now() - startPerf));
+    timeEl.textContent = `${(rem / 1000).toFixed(1)}s`;
+    if (rem <= 0) {
+      finish(`⏱️ ¡Tiempo! ${totalCorrect} pasos`);
+      return;
+    }
+    rafId = requestAnimationFrame(loop);
+  };
+  rafId = requestAnimationFrame(loop);
+  playSequence();
+
+  localMgCleanup = () => {
+    done = true;
+    cancelAnimationFrame(rafId);
+    timeouts.forEach(clearTimeout);
+  };
+}
+
+function runQuickMathMobile(mg) {
+  const durationMs = MINIGAME_META.QUICK_MATH.durationMs || 18000;
+  const rng = createSeededRng(mg.seed);
+
+  const makeQuestion = () => {
+    const op = Math.floor(rng() * 3);
+    let a; let b; let ans; let expr;
+    if (op === 0) {
+      a = 4 + Math.floor(rng() * 25);
+      b = 3 + Math.floor(rng() * 22);
+      ans = a + b;
+      expr = `${a} + ${b}`;
+    } else if (op === 1) {
+      a = 12 + Math.floor(rng() * 30);
+      b = 3 + Math.floor(rng() * (a - 2));
+      ans = a - b;
+      expr = `${a} − ${b}`;
+    } else {
+      a = 2 + Math.floor(rng() * 9);
+      b = 2 + Math.floor(rng() * 9);
+      ans = a * b;
+      expr = `${a} × ${b}`;
+    }
+    const opts = new Set([ans]);
+    while (opts.size < 4) {
+      const delta = (Math.floor(rng() * 9) - 4) || 3;
+      const cand = Math.max(0, ans + delta);
+      opts.add(cand);
+    }
+    const arr = [...opts];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return { expr, ans, options: arr };
+  };
+
+  els.stage.innerHTML = `
+    <div class="m-card" style="text-align:center; border-color: var(--gold-300);">
+      <div class="mg-grapes-hud">
+        <span id="mg-math-score" style="color:var(--gold-300);">Aciertos: 0</span>
+        <span id="mg-math-time" class="mono" style="font-size:0.75rem;">18.0s</span>
+      </div>
+      <div id="mg-math-expr" class="mg-math-expr">?</div>
+      <div id="mg-math-opts" class="mg-color-grid"></div>
+    </div>
+  `;
+
+  const scoreEl = document.getElementById('mg-math-score');
+  const timeEl = document.getElementById('mg-math-time');
+  const exprEl = document.getElementById('mg-math-expr');
+  const optsEl = document.getElementById('mg-math-opts');
+  const startPerf = performance.now();
+
+  let score = 0;
+  let wrongCount = 0;
+  let locked = false;
+  let finished = false;
+  let rafId = null;
+  let curQ = null;
+
+  const renderQ = () => {
+    curQ = makeQuestion();
+    exprEl.textContent = `${curQ.expr} = ?`;
+    optsEl.innerHTML = curQ.options.map((n) => `
+      <button class="btn btn-ghost" style="padding:16px; font-family:var(--font-pixel); font-size:0.95rem;" type="button" data-ans="${n}">
+        ${n}
+      </button>
+    `).join('');
+    optsEl.querySelectorAll('[data-ans]').forEach((btn) => {
+      btn.addEventListener('pointerdown', (ev) => {
+        if (finished || locked) return;
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        if (Number(btn.dataset.ans) === curQ.ans) {
+          score += 1;
+          scoreEl.textContent = `Aciertos: ${score}`;
+          soundEngine.playStep(score);
+          renderQ();
+        } else {
+          wrongCount += 1;
+          locked = true;
+          vibrate(80);
+          soundEngine.playBuzzer();
+          btn.style.background = '#be123c';
+          setTimeout(() => {
+            locked = false;
+            if (!finished) renderQ();
+          }, 420);
+        }
+      });
+    });
+  };
+  renderQ();
+
+  const finish = async () => {
+    if (finished) return;
+    finished = true;
+    cancelAnimationFrame(rafId);
+    vibrate([70, 40, 70]);
+    await submitMinigameResult(mg.nonce, { score, wrongCount, submittedAt: Date.now() });
+  };
+
+  const loop = () => {
+    if (finished) return;
+    const rem = Math.max(0, durationMs - (performance.now() - startPerf));
+    timeEl.textContent = `${(rem / 1000).toFixed(1)}s`;
+    if (rem <= 0) {
+      finish();
+      return;
+    }
+    rafId = requestAnimationFrame(loop);
+  };
+  rafId = requestAnimationFrame(loop);
+
+  localMgCleanup = () => {
+    finished = true;
+    cancelAnimationFrame(rafId);
+  };
+}
+
+function runDanceFreezeMobile(mg) {
+  const durationMs = MINIGAME_META.DANCE_FREEZE.durationMs || 15000;
+  const rng = createSeededRng(mg.seed);
+  // Generar ventanas deterministas de BAILA / ESTATUA
+  const phases = [];
+  let cursor = 0;
+  let dancing = true;
+  while (cursor < durationMs) {
+    const span = dancing
+      ? 2200 + Math.floor(rng() * 1900)
+      : 1500 + Math.floor(rng() * 1400);
+    phases.push({ start: cursor, end: cursor + span, dancing });
+    cursor += span;
+    dancing = !dancing;
+  }
+
+  els.stage.innerHTML = `
+    <div class="m-card" style="text-align:center; border-color: var(--gold-300);">
+      <div class="mg-grapes-hud">
+        <span id="mg-df-score" style="color:var(--gold-300);">Puntos: 0</span>
+        <span id="mg-df-time" class="mono" style="font-size:0.75rem;">15.0s</span>
+      </div>
+      <button id="mg-df-pad" class="mg-dance-pad state-dance" type="button">
+        <span style="font-size:2.8rem;">🪩</span>
+        <span>¡BAILA! ¡PULSA!</span>
+      </button>
+    </div>
+  `;
+
+  const scoreEl = document.getElementById('mg-df-score');
+  const timeEl = document.getElementById('mg-df-time');
+  const pad = document.getElementById('mg-df-pad');
+  const startPerf = performance.now();
+
+  let score = 0;
+  let danceTaps = 0;
+  let freezePenalties = 0;
+  let isDancing = true;
+  let finished = false;
+  let rafId = null;
+
+  const finish = async () => {
+    if (finished) return;
+    finished = true;
+    cancelAnimationFrame(rafId);
+    pad.disabled = true;
+    vibrate([70, 40, 70]);
+    await submitMinigameResult(mg.nonce, {
+      score,
+      danceTaps,
+      freezePenalties,
+      submittedAt: Date.now()
+    });
+  };
+
+  const loop = () => {
+    if (finished) return;
+    const elapsed = performance.now() - startPerf;
+    const rem = Math.max(0, durationMs - elapsed);
+    timeEl.textContent = `${(rem / 1000).toFixed(1)}s`;
+    if (rem <= 0) {
+      finish();
+      return;
+    }
+    const curPhase = phases.find((p) => elapsed >= p.start && elapsed < p.end) || phases[phases.length - 1];
+    if (curPhase && curPhase.dancing !== isDancing) {
+      isDancing = curPhase.dancing;
+      pad.className = `mg-dance-pad ${isDancing ? 'state-dance' : 'state-freeze'}`;
+      pad.innerHTML = isDancing
+        ? `<span style="font-size:2.8rem;">🪩</span><span>¡BAILA! ¡PULSA!</span>`
+        : `<span style="font-size:2.8rem;">🧊</span><span>¡ESTATUA! ¡NO TOQUES!</span>`;
+      if (!isDancing) vibrate(80);
+    }
+    rafId = requestAnimationFrame(loop);
+  };
+  rafId = requestAnimationFrame(loop);
+
+  pad.addEventListener('pointerdown', (ev) => {
+    if (finished) return;
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    if (isDancing) {
+      score += 1;
+      danceTaps += 1;
+      soundEngine.playDiceTick();
+    } else {
+      score = Math.max(0, score - 5);
+      freezePenalties += 1;
+      vibrate([160, 40, 160]);
+      soundEngine.playBuzzer();
+      pad.classList.add('state-penalty');
+      setTimeout(() => pad.classList.remove('state-penalty'), 200);
+    }
+    scoreEl.textContent = `Puntos: ${score}`;
+  });
+
+  localMgCleanup = () => {
+    finished = true;
     cancelAnimationFrame(rafId);
   };
 }
