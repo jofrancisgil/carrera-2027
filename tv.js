@@ -26,12 +26,14 @@ import {
   MINIGAME_WINS_FOR_GIFT,
   DEFAULT_GIFT_COUNT,
   MAX_GIFTS,
-  MAX_STEALS_BEFORE_LOCK
+  MAX_STEALS_BEFORE_LOCK,
+  getCharacterById
 } from './game-data.js';
 import {
   PIXEL_SPRITES,
   getPixelDieFace,
   getTileSprite,
+  renderAvatarHtml,
   IslandCanvasRenderer
 } from './island-art.js';
 import {
@@ -174,6 +176,7 @@ function createInitialRoomState(code, giftCount = DEFAULT_GIFT_COUNT, existingPl
       id: p.id,
       name: p.name,
       emoji: p.emoji,
+      characterId: p.characterId || null,
       pos: 0,
       minigameWins: 0,
       totalMinigameWins: 0,
@@ -534,19 +537,22 @@ function renderLobby(state) {
     return;
   }
 
-  els.lobbyPlayersGrid.innerHTML = players.map((p) => `
-    <div class="lobby-player-chip">
-      <span class="lobby-player-emoji">${escapeHtml(p.emoji)}</span>
-      <span class="lobby-player-name">${escapeHtml(p.name)}</span>
-      <button
-        class="chip-remove-btn"
-        type="button"
-        data-remove-player="${escapeHtml(p.id)}"
-        title="Eliminar a ${escapeHtml(p.name)}"
-        aria-label="Eliminar a ${escapeHtml(p.name)}"
-      >✕</button>
-    </div>
-  `).join('');
+  els.lobbyPlayersGrid.innerHTML = players.map((p) => {
+    const charObj = getCharacterById(p.characterId);
+    return `
+      <div class="lobby-player-chip" style="${charObj ? `border-color: ${charObj.accent};` : ''}">
+        <span class="lobby-player-emoji">${renderAvatarHtml(p, 'char-avatar--md')}</span>
+        <span class="lobby-player-name">${escapeHtml(p.name)}</span>
+        <button
+          class="chip-remove-btn"
+          type="button"
+          data-remove-player="${escapeHtml(p.id)}"
+          title="Eliminar a ${escapeHtml(p.name)}"
+          aria-label="Eliminar a ${escapeHtml(p.name)}"
+        >✕</button>
+      </div>
+    `;
+  }).join('');
 }
 
 function renderIslandHud(state) {
@@ -660,7 +666,14 @@ function renderTokensAndGiftSpot(state) {
         node.innerHTML = `<div class="token-avatar"></div><div class="token-name"></div>`;
         els.tokensLayer.appendChild(node);
       }
-      node.querySelector('.token-avatar').textContent = p.emoji;
+      const avatarEl = node.querySelector('.token-avatar');
+      const avatarKey = `${p.characterId || ''}|${p.emoji || ''}`;
+      if (avatarEl.dataset.avatarKey !== avatarKey) {
+        const charObj = getCharacterById(p.characterId);
+        avatarEl.style.setProperty('--char-accent', charObj?.accent || '#ffffff');
+        avatarEl.innerHTML = renderAvatarHtml(p);
+        avatarEl.dataset.avatarKey = avatarKey;
+      }
       node.querySelector('.token-name').textContent = p.name;
       node.classList.toggle('is-active', p.id === activePlayerId);
       node.style.left = `${(cx + offsets[idx].dx).toFixed(1)}px`;
@@ -694,7 +707,7 @@ function renderGiftsSidebar(state) {
           <span class="gift-icon">${owner ? escapeHtml(g.icon || '🎁') : PIXEL_SPRITES.chest}</span>
           <div class="gift-meta">
             <div class="gift-name">${escapeHtml(g.label)}</div>
-            <div class="gift-owner">${owner ? `${escapeHtml(owner.emoji)} ${escapeHtml(owner.name)}` : 'Libre en la mesa'}</div>
+            <div class="gift-owner">${owner ? `${renderAvatarHtml(owner, 'char-avatar--xs')} ${escapeHtml(owner.name)}` : 'Libre en la mesa'}</div>
           </div>
         </div>
         <div class="gift-right">
@@ -714,7 +727,7 @@ function renderGiftsSidebar(state) {
     const isArmed = armedRemovePlayerId === pid;
     return `
       <div class="turn-chip ${idx === turnIndex ? 'is-current' : ''}">
-        <span>${escapeHtml(p.emoji)}</span>
+        <span>${renderAvatarHtml(p, 'char-avatar--xs')}</span>
         <span>${escapeHtml(p.name)}</span>
         <span class="turn-stars ${wins >= WINS_FOR_GIFT - 1 ? 'is-hot' : ''}" title="Victorias minijuegos (${wins}/${WINS_FOR_GIFT})">⭐${wins}/${WINS_FOR_GIFT}</span>
         <button
@@ -738,7 +751,7 @@ function renderOverlay(state) {
     els.tvOverlay.classList.remove('hidden');
     els.overlayCard.innerHTML = `
       <span class="overlay-kicker">Tirada de dado</span>
-      <h2 class="overlay-title">${roller ? `${escapeHtml(roller.emoji)} ${escapeHtml(roller.name)}` : 'Jugador'} lanza el dado</h2>
+      <h2 class="overlay-title">${roller ? `${renderAvatarHtml(roller, 'char-avatar--md')} ${escapeHtml(roller.name)}` : 'Jugador'} lanza el dado</h2>
       <div id="tv-dice-cube" class="dice-cube">${getPixelDieFace(1)}</div>
       <p class="overlay-desc">Avanzando por la Isla Pixel Party…</p>
     `;
@@ -755,7 +768,7 @@ function renderOverlay(state) {
       <h2 class="overlay-title">${escapeHtml(ev.title)}</h2>
       <p class="overlay-desc">${escapeHtml(ev.description)}</p>
       <div style="font-weight: 700; color: var(--gold-300);">
-        ${player ? `Para ${escapeHtml(player.emoji)} ${escapeHtml(player.name)}` : ''}
+        ${player ? `Para ${renderAvatarHtml(player, 'char-avatar--sm')} ${escapeHtml(player.name)}` : ''}
       </div>
     `;
     return;
@@ -783,8 +796,8 @@ function renderOverlay(state) {
       <span class="overlay-kicker">🎆 ¡FELIZ 2027! · FIN DE LA FIESTA</span>
       <h2 class="overlay-title">🏆 Podio Final de la Isla</h2>
       <div class="podium-awards">
-        ${giftChamps.length ? `<span class="podium-award-chip">🎁 Más regalos (${maxGifts}): ${giftChamps.map((p) => `${escapeHtml(p.emoji)} ${escapeHtml(p.name)}`).join(', ')}</span>` : ''}
-        ${mgChamps.length ? `<span class="podium-award-chip">🎮 Rey Arcade (${maxMgWins} victorias): ${mgChamps.map((p) => `${escapeHtml(p.emoji)} ${escapeHtml(p.name)}`).join(', ')}</span>` : ''}
+        ${giftChamps.length ? `<span class="podium-award-chip">🎁 Más regalos (${maxGifts}): ${giftChamps.map((p) => `${renderAvatarHtml(p, 'char-avatar--xs')} ${escapeHtml(p.name)}`).join(', ')}</span>` : ''}
+        ${mgChamps.length ? `<span class="podium-award-chip">🎮 Rey Arcade (${maxMgWins} victorias): ${mgChamps.map((p) => `${renderAvatarHtml(p, 'char-avatar--xs')} ${escapeHtml(p.name)}`).join(', ')}</span>` : ''}
       </div>
       <div class="podium-grid">
         ${gifts.map((g) => {
@@ -796,7 +809,7 @@ function renderOverlay(state) {
                 ${g.locked ? PIXEL_SPRITES.lock : ''}
               </div>
               <div style="margin-top:6px; color: var(--gold-100); font-size: 1.05rem;">
-                ${owner ? `${escapeHtml(owner.emoji)} <strong>${escapeHtml(owner.name)}</strong>` : '<span style="color: var(--text-soft);">Sin abrir</span>'}
+                ${owner ? `${renderAvatarHtml(owner, 'char-avatar--sm')} <strong>${escapeHtml(owner.name)}</strong>` : '<span style="color: var(--text-soft);">Sin abrir</span>'}
               </div>
             </div>
           `;
@@ -899,13 +912,13 @@ function renderMinigameOverlay(state) {
       if (mg.id === 'GRAPES_HUNT') {
         const completed = Boolean(r && r.completed);
         const label = completed ? `🍇 12/12 ${(Number(r.elapsedMs || 0) / 1000).toFixed(2)}s` : '⏳';
-        return `<span class="sub-chip ${completed ? 'done' : ''}">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} ${label}</span>`;
+        return `<span class="sub-chip ${completed ? 'done' : ''}">${renderAvatarHtml(p, 'char-avatar--xs')} ${escapeHtml(p.name)} ${label}</span>`;
       }
       if ((mg.id === 'BELL_REFLEX' && r && r.disqualified) || (mg.id === 'OLD_YEAR_BOMB' && r && r.exploded)) {
-        return `<span class="sub-chip">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} 💥</span>`;
+        return `<span class="sub-chip">${renderAvatarHtml(p, 'char-avatar--xs')} ${escapeHtml(p.name)} 💥</span>`;
       }
       const done = Boolean(r);
-      return `<span class="sub-chip ${done ? 'done' : ''}">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} ${done ? '✅' : '⏳'}</span>`;
+      return `<span class="sub-chip ${done ? 'done' : ''}">${renderAvatarHtml(p, 'char-avatar--xs')} ${escapeHtml(p.name)} ${done ? '✅' : '⏳'}</span>`;
     }).join('');
 
     els.overlayCard.innerHTML = `
@@ -945,7 +958,7 @@ function renderMinigameOverlay(state) {
             const p = playersMap[e.playerId];
             return `
               <div class="mg-entry-card">
-                <span class="mg-entry-tag">${p ? `${escapeHtml(p.emoji)} ${escapeHtml(p.name)}` : 'Jugador'}</span>
+                <span class="mg-entry-tag">${p ? `${renderAvatarHtml(p, 'char-avatar--xs')} ${escapeHtml(p.name)}` : 'Jugador'}</span>
                 Pista: “${escapeHtml(e.clue)}”
               </div>
             `;
@@ -957,7 +970,7 @@ function renderMinigameOverlay(state) {
       const p = playersMap[pid];
       if (!p) return '';
       const voted = Boolean(votes[pid]);
-      return `<span class="sub-chip ${voted ? 'done' : ''}">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} ${voted ? '🗳️' : '⏳'}</span>`;
+      return `<span class="sub-chip ${voted ? 'done' : ''}">${renderAvatarHtml(p, 'char-avatar--xs')} ${escapeHtml(p.name)} ${voted ? '🗳️' : '⏳'}</span>`;
     }).join('');
 
     els.overlayCard.innerHTML = `
@@ -980,7 +993,7 @@ function renderMinigameOverlay(state) {
     revealHtml = `<div class="mg-reward-banner">🎯 Valor exacto: <strong>${escapeHtml(mg.estimation.answer)}${escapeHtml(mg.estimation.unit || '')}</strong></div>`;
   } else if (mg.id === 'DINNER_IMPOSTOR' && mg.impostorData) {
     const imp = playersMap[mg.impostorData.impostorId];
-    revealHtml = `<div class="mg-reward-banner">🕵️ El impostor era <strong>${imp ? `${escapeHtml(imp.emoji)} ${escapeHtml(imp.name)}` : '?'}</strong> · Palabra: <strong>${escapeHtml(mg.impostorData.secretWord)}</strong> (Impostor: ${escapeHtml(mg.impostorData.decoyWord)})</div>`;
+    revealHtml = `<div class="mg-reward-banner">🕵️ El impostor era <strong>${imp ? `${renderAvatarHtml(imp, 'char-avatar--xs')} ${escapeHtml(imp.name)}` : '?'}</strong> · Palabra: <strong>${escapeHtml(mg.impostorData.secretWord)}</strong> (Impostor: ${escapeHtml(mg.impostorData.decoyWord)})</div>`;
   } else if (mg.id === 'OLD_YEAR_BOMB' && mg.bombFuseMs) {
     revealHtml = `<div class="mg-reward-banner">💣 La bomba explotó a los <strong>${(Number(mg.bombFuseMs) / 1000).toFixed(2)}s</strong></div>`;
   }
@@ -991,7 +1004,7 @@ function renderMinigameOverlay(state) {
 
   els.overlayCard.innerHTML = `
     <span class="overlay-kicker">🏁 Resultado · ${escapeHtml(meta.title)}</span>
-    <h2 class="overlay-title">${winner ? `🏆 ¡Gana ${escapeHtml(winner.emoji)} ${escapeHtml(winner.name)}!` : '😅 ¡Sin ganador!'}</h2>
+    <h2 class="overlay-title">${winner ? `🏆 ¡Gana ${renderAvatarHtml(winner, 'char-avatar--md')} ${escapeHtml(winner.name)}!` : '😅 ¡Sin ganador!'}</h2>
     <p class="overlay-desc" style="margin-bottom: 8px;">${escapeHtml(mg.summary || '')}</p>
     ${revealHtml}
     ${rewardBannerHtml}
@@ -1001,7 +1014,7 @@ function renderMinigameOverlay(state) {
         if (!p) return '';
         return `
           <div class="result-row ${r.playerId === mg.winnerId ? 'is-winner' : ''}">
-            <span><strong>#${idx + 1}</strong> ${escapeHtml(p.emoji)} ${escapeHtml(p.name)}</span>
+            <span><strong>#${idx + 1}</strong> ${renderAvatarHtml(p, 'char-avatar--xs')} ${escapeHtml(p.name)}</span>
             <span class="mono" style="font-size:0.65rem; color: var(--gold-300);">${escapeHtml(r.detail)}</span>
           </div>
         `;

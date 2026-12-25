@@ -104,6 +104,29 @@ select {
   flex-shrink: 0;
 }
 
+.char-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35em;
+  height: 1.35em;
+  vertical-align: middle;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.char-avatar .px-char {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.char-avatar--xs { width: 18px; height: 18px; font-size: 0.95rem; }
+.char-avatar--sm { width: 22px; height: 22px; font-size: 1.1rem; }
+.char-avatar--md { width: 30px; height: 30px; font-size: 1.35rem; }
+.char-avatar--lg { width: 42px; height: 42px; font-size: 1.8rem; }
+.char-avatar--xl { width: 56px; height: 56px; font-size: 2.4rem; }
+
 /* Botones estilo Arcade / SNES Pixel Art */
 .btn {
   display: inline-flex;

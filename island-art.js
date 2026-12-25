@@ -206,6 +206,368 @@ export function getTileSprite(tileType) {
 }
 
 /* ============================================================================
+ * SPRITES PIXEL ART DE LOS 11 PERSONAJES SELECCIONABLES (16×16 chibi RPG)
+ * ============================================================================ */
+
+const SKIN = '#ffd2a6';
+const SKIN_SHADE = '#ebb082';
+const INK = '#140e24';
+
+const makeCharSvg = (body, extraClass = '') =>
+  `<svg class="px-sprite px-char ${extraClass}" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${body}</svg>`;
+
+export const CHARACTER_SPRITES = {
+  // 1. El maestro de inglés (pelo castaño, corto) — camisa azul, corbata roja y libro
+  english_m: `
+    <rect x="4" y="1" width="8" height="3" fill="${INK}"/>
+    <rect x="3" y="2" width="10" height="6" fill="${INK}"/>
+    <rect x="4" y="8" width="8" height="7" fill="${INK}"/>
+    <rect x="3" y="9" width="10" height="5" fill="${INK}"/>
+    <!-- Pelo castaño corto -->
+    <rect x="5" y="1" width="6" height="2" fill="#6b4226"/>
+    <rect x="4" y="2" width="8" height="2" fill="#6b4226"/>
+    <rect x="5" y="1" width="4" height="1" fill="#925e38"/>
+    <!-- Cara -->
+    <rect x="4" y="4" width="8" height="4" fill="${SKIN}"/>
+    <rect x="4" y="7" width="8" height="1" fill="${SKIN_SHADE}"/>
+    <rect x="5" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="10" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="7" y="7" width="2" height="1" fill="#b45309"/>
+    <!-- Camisa azul + corbata roja -->
+    <rect x="4" y="9" width="8" height="4" fill="#3b82f6"/>
+    <rect x="6" y="9" width="4" height="1" fill="#eff6ff"/>
+    <rect x="7" y="9" width="2" height="4" fill="#e11d48"/>
+    <rect x="3" y="10" width="1" height="2" fill="${SKIN}"/>
+    <!-- Libro de inglés en mano derecha -->
+    <rect x="12" y="9" width="3" height="4" fill="${INK}"/>
+    <rect x="12" y="10" width="2" height="2" fill="#dc2626"/>
+    <rect x="13" y="10" width="1" height="2" fill="#fef08a"/>
+    <!-- Pantalón y zapatos -->
+    <rect x="5" y="13" width="2" height="2" fill="#1e293b"/>
+    <rect x="9" y="13" width="2" height="2" fill="#1e293b"/>
+  `,
+
+  // 2. La contable (pelo largo, negro) — gafas, blazer verde esmeralda y calculadora
+  accountant_f: `
+    <rect x="3" y="1" width="10" height="9" fill="${INK}"/>
+    <rect x="2" y="3" width="12" height="8" fill="${INK}"/>
+    <rect x="4" y="9" width="8" height="6" fill="${INK}"/>
+    <!-- Pelo largo negro liso -->
+    <rect x="4" y="1" width="8" height="3" fill="#18181b"/>
+    <rect x="3" y="3" width="2" height="8" fill="#18181b"/>
+    <rect x="11" y="3" width="2" height="8" fill="#18181b"/>
+    <rect x="5" y="2" width="4" height="1" fill="#3f3f46"/>
+    <!-- Cara + gafas -->
+    <rect x="5" y="4" width="6" height="4" fill="${SKIN}"/>
+    <rect x="5" y="5" width="2" height="2" fill="#38bdf8"/>
+    <rect x="9" y="5" width="2" height="2" fill="#38bdf8"/>
+    <rect x="6" y="5" width="1" height="1" fill="${INK}"/>
+    <rect x="10" y="5" width="1" height="1" fill="${INK}"/>
+    <rect x="7" y="5" width="2" height="1" fill="#334155"/>
+    <rect x="7" y="7" width="2" height="1" fill="#e11d48"/>
+    <!-- Blazer verde finanzas + blusa blanca -->
+    <rect x="4" y="9" width="8" height="4" fill="#059669"/>
+    <rect x="7" y="9" width="2" height="3" fill="#f8fafc"/>
+    <!-- Calculadora en la mano -->
+    <rect x="12" y="9" width="3" height="4" fill="${INK}"/>
+    <rect x="12" y="10" width="2" height="1" fill="#86efac"/>
+    <rect x="12" y="11" width="2" height="1" fill="#cbd5e1"/>
+    <!-- Falda/piernas -->
+    <rect x="5" y="13" width="2" height="2" fill="#1e293b"/>
+    <rect x="9" y="13" width="2" height="2" fill="#1e293b"/>
+  `,
+
+  // 3. La de marketing de spa's (pelo negro largo, rizado) — flor de loto y top turquesa
+  spa_mkt_f: `
+    <rect x="3" y="1" width="10" height="3" fill="${INK}"/>
+    <rect x="2" y="2" width="12" height="9" fill="${INK}"/>
+    <rect x="1" y="4" width="14" height="5" fill="${INK}"/>
+    <rect x="4" y="9" width="8" height="6" fill="${INK}"/>
+    <!-- Pelo negro largo rizado con volumen ondulado -->
+    <rect x="4" y="1" width="8" height="3" fill="#18181b"/>
+    <rect x="2" y="3" width="3" height="8" fill="#18181b"/>
+    <rect x="11" y="3" width="3" height="8" fill="#18181b"/>
+    <rect x="1" y="5" width="2" height="2" fill="#27272a"/>
+    <rect x="13" y="5" width="2" height="2" fill="#27272a"/>
+    <rect x="2" y="8" width="2" height="2" fill="#27272a"/>
+    <rect x="12" y="8" width="2" height="2" fill="#27272a"/>
+    <rect x="5" y="2" width="2" height="1" fill="#3f3f46"/>
+    <!-- Flor de loto rosa en el pelo -->
+    <rect x="11" y="2" width="3" height="2" fill="#f472b6"/>
+    <rect x="12" y="1" width="1" height="1" fill="#fbcfe8"/>
+    <!-- Cara -->
+    <rect x="5" y="4" width="6" height="4" fill="${SKIN}"/>
+    <rect x="6" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="9" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="7" y="7" width="2" height="1" fill="#ec4899"/>
+    <!-- Túnica/top turquesa spa -->
+    <rect x="4" y="9" width="8" height="4" fill="#14b8a6"/>
+    <rect x="6" y="9" width="4" height="2" fill="#99f6e4"/>
+    <rect x="5" y="13" width="2" height="2" fill="#0f766e"/>
+    <rect x="9" y="13" width="2" height="2" fill="#0f766e"/>
+  `,
+
+  // 4. El cerrajero (pelo corto, negro) — mono azul de trabajo y llave dorada gigante
+  locksmith_m: `
+    <rect x="4" y="1" width="8" height="3" fill="${INK}"/>
+    <rect x="3" y="2" width="10" height="6" fill="${INK}"/>
+    <rect x="3" y="9" width="10" height="6" fill="${INK}"/>
+    <!-- Pelo corto negro -->
+    <rect x="5" y="1" width="6" height="2" fill="#18181b"/>
+    <rect x="4" y="2" width="8" height="2" fill="#18181b"/>
+    <rect x="5" y="2" width="3" height="1" fill="#3f3f46"/>
+    <!-- Cara -->
+    <rect x="4" y="4" width="8" height="4" fill="${SKIN}"/>
+    <rect x="4" y="7" width="8" height="1" fill="${SKIN_SHADE}"/>
+    <rect x="5" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="10" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="7" y="7" width="2" height="1" fill="#92400e"/>
+    <!-- Mono de cerrajero azul + cinturón -->
+    <rect x="4" y="9" width="8" height="4" fill="#1d4ed8"/>
+    <rect x="6" y="9" width="4" height="2" fill="#f59e0b"/>
+    <rect x="4" y="12" width="8" height="1" fill="#0f172a"/>
+    <rect x="3" y="10" width="1" height="2" fill="${SKIN}"/>
+    <!-- Llave dorada en la mano -->
+    <rect x="12" y="7" width="3" height="3" fill="${INK}"/>
+    <rect x="12" y="8" width="2" height="2" fill="#facc15"/>
+    <rect x="13" y="10" width="2" height="4" fill="#facc15"/>
+    <rect x="12" y="12" width="1" height="1" fill="#fef08a"/>
+    <!-- Botas -->
+    <rect x="5" y="13" width="2" height="2" fill="#334155"/>
+    <rect x="9" y="13" width="2" height="2" fill="#334155"/>
+  `,
+
+  // 5. La maestra de inglés (pelo largo, rubio) — jersey rojo-coral, cuello blanco y manzana
+  english_f: `
+    <rect x="3" y="1" width="10" height="9" fill="${INK}"/>
+    <rect x="2" y="3" width="12" height="8" fill="${INK}"/>
+    <rect x="4" y="9" width="8" height="6" fill="${INK}"/>
+    <!-- Pelo largo rubio dorado -->
+    <rect x="4" y="1" width="8" height="3" fill="#eab308"/>
+    <rect x="3" y="3" width="2" height="8" fill="#eab308"/>
+    <rect x="11" y="3" width="2" height="8" fill="#eab308"/>
+    <rect x="5" y="1" width="6" height="1" fill="#fef08a"/>
+    <rect x="3" y="4" width="1" height="5" fill="#fde047"/>
+    <rect x="12" y="4" width="1" height="5" fill="#ca8a04"/>
+    <!-- Cara -->
+    <rect x="5" y="4" width="6" height="4" fill="${SKIN}"/>
+    <rect x="6" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="9" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="7" y="7" width="2" height="1" fill="#e11d48"/>
+    <!-- Jersey rojo coral + cuello blanco -->
+    <rect x="4" y="9" width="8" height="4" fill="#f43f5e"/>
+    <rect x="6" y="9" width="4" height="1" fill="#ffffff"/>
+    <!-- Manzana de profe en la mano -->
+    <rect x="12" y="9" width="3" height="3" fill="${INK}"/>
+    <rect x="13" y="9" width="1" height="1" fill="#22c55e"/>
+    <rect x="12" y="10" width="2" height="2" fill="#ef4444"/>
+    <!-- Piernas -->
+    <rect x="5" y="13" width="2" height="2" fill="#1e3a8a"/>
+    <rect x="9" y="13" width="2" height="2" fill="#1e3a8a"/>
+  `,
+
+  // 6. El inspector de hacienda (pelo corto, negro) — traje gris oscuro, corbata dorada y maletín
+  tax_inspector_m: `
+    <rect x="4" y="1" width="8" height="3" fill="${INK}"/>
+    <rect x="3" y="2" width="10" height="6" fill="${INK}"/>
+    <rect x="3" y="9" width="10" height="6" fill="${INK}"/>
+    <!-- Pelo corto negro formal -->
+    <rect x="5" y="1" width="6" height="2" fill="#18181b"/>
+    <rect x="4" y="2" width="8" height="2" fill="#18181b"/>
+    <rect x="6" y="1" width="3" height="1" fill="#3f3f46"/>
+    <!-- Cara con gafas serias -->
+    <rect x="4" y="4" width="8" height="4" fill="${SKIN}"/>
+    <rect x="5" y="5" width="2" height="2" fill="#94a3b8"/>
+    <rect x="9" y="5" width="2" height="2" fill="#94a3b8"/>
+    <rect x="5" y="5" width="1" height="1" fill="${INK}"/>
+    <rect x="10" y="5" width="1" height="1" fill="${INK}"/>
+    <rect x="7" y="5" width="2" height="1" fill="${INK}"/>
+    <rect x="7" y="7" width="2" height="1" fill="#78350f"/>
+    <!-- Traje gris oscuro + camisa blanca + corbata dorada -->
+    <rect x="4" y="9" width="8" height="4" fill="#334155"/>
+    <rect x="6" y="9" width="4" height="2" fill="#f8fafc"/>
+    <rect x="7" y="9" width="2" height="4" fill="#facc15"/>
+    <!-- Maletín en la mano -->
+    <rect x="12" y="10" width="3" height="4" fill="${INK}"/>
+    <rect x="12" y="11" width="2" height="2" fill="#78350f"/>
+    <rect x="13" y="11" width="1" height="1" fill="#facc15"/>
+    <!-- Pantalón -->
+    <rect x="5" y="13" width="2" height="2" fill="#1e293b"/>
+    <rect x="9" y="13" width="2" height="2" fill="#1e293b"/>
+  `,
+
+  // 7. La maestra de inglés de secundaria (pelo castaño, rizado, corto) — chaqueta morada y cuaderno
+  sec_english_f: `
+    <rect x="3" y="1" width="10" height="3" fill="${INK}"/>
+    <rect x="2" y="2" width="12" height="6" fill="${INK}"/>
+    <rect x="4" y="8" width="8" height="7" fill="${INK}"/>
+    <!-- Pelo castaño rizado corto (bob rizado con volumen a los lados) -->
+    <rect x="4" y="1" width="8" height="3" fill="#6b4226"/>
+    <rect x="2" y="3" width="3" height="4" fill="#6b4226"/>
+    <rect x="11" y="3" width="3" height="4" fill="#6b4226"/>
+    <rect x="3" y="2" width="2" height="1" fill="#925e38"/>
+    <rect x="11" y="2" width="2" height="1" fill="#925e38"/>
+    <rect x="2" y="5" width="1" height="2" fill="#925e38"/>
+    <rect x="13" y="5" width="1" height="2" fill="#925e38"/>
+    <!-- Cara -->
+    <rect x="5" y="4" width="6" height="4" fill="${SKIN}"/>
+    <rect x="6" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="9" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="7" y="7" width="2" height="1" fill="#e11d48"/>
+    <!-- Chaqueta morada + camiseta amarilla -->
+    <rect x="4" y="9" width="8" height="4" fill="#9333ea"/>
+    <rect x="6" y="9" width="4" height="3" fill="#fde047"/>
+    <!-- Cuaderno/libro en la mano -->
+    <rect x="12" y="9" width="3" height="4" fill="${INK}"/>
+    <rect x="12" y="10" width="2" height="2" fill="#38bdf8"/>
+    <!-- Piernas -->
+    <rect x="5" y="13" width="2" height="2" fill="#1e293b"/>
+    <rect x="9" y="13" width="2" height="2" fill="#1e293b"/>
+  `,
+
+  // 8. El trabajador de hospital (pelo corto, negro) — uniforme sanitario celeste y cruz roja
+  hospital_m: `
+    <rect x="4" y="1" width="8" height="3" fill="${INK}"/>
+    <rect x="3" y="2" width="10" height="6" fill="${INK}"/>
+    <rect x="3" y="9" width="10" height="6" fill="${INK}"/>
+    <!-- Pelo corto negro -->
+    <rect x="5" y="1" width="6" height="2" fill="#18181b"/>
+    <rect x="4" y="2" width="8" height="2" fill="#18181b"/>
+    <rect x="5" y="2" width="3" height="1" fill="#3f3f46"/>
+    <!-- Cara -->
+    <rect x="4" y="4" width="8" height="4" fill="${SKIN}"/>
+    <rect x="4" y="7" width="8" height="1" fill="${SKIN_SHADE}"/>
+    <rect x="5" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="10" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="7" y="7" width="2" height="1" fill="#b45309"/>
+    <!-- Uniforme sanitario blanco/celeste + cruz roja -->
+    <rect x="4" y="9" width="8" height="4" fill="#e0f2fe"/>
+    <rect x="4" y="9" width="2" height="4" fill="#38bdf8"/>
+    <rect x="10" y="9" width="2" height="4" fill="#38bdf8"/>
+    <!-- Cruz roja en el pecho -->
+    <rect x="7" y="9" width="2" height="3" fill="#ef4444"/>
+    <rect x="6" y="10" width="4" height="1" fill="#ef4444"/>
+    <!-- Pantalón sanitario -->
+    <rect x="5" y="13" width="2" height="2" fill="#0284c7"/>
+    <rect x="9" y="13" width="2" height="2" fill="#0284c7"/>
+  `,
+
+  // 9. La dependienta de cafetería (pelo medio, negro) — delantal marrón y taza de café
+  cafe_f: `
+    <rect x="3" y="1" width="10" height="8" fill="${INK}"/>
+    <rect x="2" y="3" width="12" height="6" fill="${INK}"/>
+    <rect x="4" y="9" width="8" height="6" fill="${INK}"/>
+    <!-- Pelo medio negro (media melena hasta los hombros) -->
+    <rect x="4" y="1" width="8" height="3" fill="#18181b"/>
+    <rect x="3" y="3" width="2" height="6" fill="#18181b"/>
+    <rect x="11" y="3" width="2" height="6" fill="#18181b"/>
+    <rect x="5" y="2" width="4" height="1" fill="#3f3f46"/>
+    <!-- Cara -->
+    <rect x="5" y="4" width="6" height="4" fill="${SKIN}"/>
+    <rect x="6" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="9" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="7" y="7" width="2" height="1" fill="#e11d48"/>
+    <!-- Camiseta crema + delantal marrón café -->
+    <rect x="4" y="9" width="8" height="4" fill="#fef3c7"/>
+    <rect x="5" y="10" width="6" height="3" fill="#92400e"/>
+    <rect x="6" y="9" width="1" height="1" fill="#92400e"/>
+    <rect x="9" y="9" width="1" height="1" fill="#92400e"/>
+    <!-- Taza de café humeante en la mano -->
+    <rect x="12" y="9" width="3" height="4" fill="${INK}"/>
+    <rect x="12" y="10" width="2" height="2" fill="#ffffff"/>
+    <rect x="12" y="10" width="2" height="1" fill="#78350f"/>
+    <rect x="13" y="8" width="1" height="1" fill="#e2e8f0"/>
+    <!-- Piernas -->
+    <rect x="5" y="13" width="2" height="2" fill="#1e293b"/>
+    <rect x="9" y="13" width="2" height="2" fill="#1e293b"/>
+  `,
+
+  // 10. La abogada (pelo largo, negro) — toga/americana negra elegante, cuello blanco y broche dorado
+  lawyer_f: `
+    <rect x="3" y="1" width="10" height="9" fill="${INK}"/>
+    <rect x="2" y="3" width="12" height="8" fill="${INK}"/>
+    <rect x="4" y="9" width="8" height="6" fill="${INK}"/>
+    <!-- Pelo largo negro -->
+    <rect x="4" y="1" width="8" height="3" fill="#18181b"/>
+    <rect x="3" y="3" width="2" height="8" fill="#18181b"/>
+    <rect x="11" y="3" width="2" height="8" fill="#18181b"/>
+    <rect x="5" y="1" width="5" height="1" fill="#3f3f46"/>
+    <!-- Cara -->
+    <rect x="5" y="4" width="6" height="4" fill="${SKIN}"/>
+    <rect x="6" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="9" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="7" y="7" width="2" height="1" fill="#be123c"/>
+    <!-- Toga / traje negro formal + cuello blanco + insignia dorada -->
+    <rect x="4" y="9" width="8" height="4" fill="#1e293b"/>
+    <rect x="6" y="9" width="4" height="2" fill="#ffffff"/>
+    <rect x="7" y="11" width="2" height="1" fill="#facc15"/>
+    <!-- Balanza / mazo dorado en la mano -->
+    <rect x="12" y="9" width="3" height="4" fill="${INK}"/>
+    <rect x="12" y="10" width="2" height="1" fill="#facc15"/>
+    <rect x="13" y="11" width="1" height="2" fill="#facc15"/>
+    <!-- Piernas -->
+    <rect x="5" y="13" width="2" height="2" fill="#0f172a"/>
+    <rect x="9" y="13" width="2" height="2" fill="#0f172a"/>
+  `,
+
+  // 11. Personaje X — silueta misteriosa con capucha índigo y signo ? dorado brillante
+  mystery_x: `
+    <rect x="4" y="1" width="8" height="2" fill="${INK}"/>
+    <rect x="3" y="2" width="10" height="13" fill="${INK}"/>
+    <rect x="2" y="4" width="12" height="9" fill="${INK}"/>
+    <!-- Capucha misteriosa índigo -->
+    <rect x="5" y="2" width="6" height="2" fill="#4338ca"/>
+    <rect x="4" y="3" width="8" height="6" fill="#312e81"/>
+    <rect x="3" y="5" width="10" height="7" fill="#312e81"/>
+    <rect x="5" y="4" width="6" height="4" fill="#0f0a24"/>
+    <!-- Ojos misteriosos brillantes -->
+    <rect x="6" y="5" width="1" height="1" fill="#fde047"/>
+    <rect x="9" y="5" width="1" height="1" fill="#fde047"/>
+    <!-- Gran signo ? dorado en el pecho -->
+    <rect x="6" y="8" width="4" height="1" fill="#facc15"/>
+    <rect x="9" y="9" width="1" height="1" fill="#facc15"/>
+    <rect x="7" y="10" width="2" height="1" fill="#facc15"/>
+    <rect x="7" y="12" width="2" height="1" fill="#fef08a"/>
+    <!-- Borde manto -->
+    <rect x="5" y="13" width="2" height="2" fill="#1e1b4b"/>
+    <rect x="9" y="13" width="2" height="2" fill="#1e1b4b"/>
+  `
+};
+
+/**
+ * Devuelve el SVG pixel-art del personaje indicado por su ID, o null si no existe.
+ */
+export function getCharacterSprite(characterId, extraClass = '') {
+  const body = CHARACTER_SPRITES[characterId];
+  if (!body) return null;
+  return makeCharSvg(body, extraClass);
+}
+
+/**
+ * Renderiza el avatar HTML de un jugador (sprite pixel-art del personaje o fallback al emoji).
+ * @param {object|string} playerOrCharId Objeto jugador ({ characterId, emoji }) o characterId
+ * @param {string} extraClass Clases CSS extra para el contenedor (ej. 'char-avatar--sm', 'char-avatar--lg')
+ */
+export function renderAvatarHtml(playerOrCharId, extraClass = '') {
+  const charId = typeof playerOrCharId === 'string'
+    ? playerOrCharId
+    : playerOrCharId?.characterId;
+  const fallbackEmoji = typeof playerOrCharId === 'object' && playerOrCharId?.emoji
+    ? String(playerOrCharId.emoji)
+    : '🏝️';
+
+  const svg = charId ? getCharacterSprite(charId) : null;
+  if (svg) {
+    return `<span class="char-avatar ${extraClass}">${svg}</span>`;
+  }
+  const safe = fallbackEmoji
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+  return `<span class="char-avatar char-avatar--emoji ${extraClass}">${safe}</span>`;
+}
+
+/* ============================================================================
  * RENDERIZADOR DE LA ISLA TROPICAL FESTIVA EN PIXEL ART (352 × 224)
  * ============================================================================ */
 

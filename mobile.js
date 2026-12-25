@@ -12,12 +12,18 @@
 import {
   BOARD_TILES,
   TILE_TYPES,
-  AVATAR_EMOJIS,
+  CHARACTERS,
+  getCharacterById,
   MINIGAME_META,
   MINIGAME_WINS_FOR_GIFT,
   MAX_STEALS_BEFORE_LOCK
 } from './game-data.js';
-import { PIXEL_SPRITES, getPixelDieFace } from './island-art.js';
+import {
+  PIXEL_SPRITES,
+  getPixelDieFace,
+  getCharacterSprite,
+  renderAvatarHtml
+} from './island-art.js';
 import {
   createRoomClient,
   isFirebaseConfigured,
@@ -70,13 +76,13 @@ function getSessionsMap() {
   }
 }
 
-function saveSession(roomCode, playerId, name, emoji) {
+function saveSession(roomCode, playerId, name, emoji, characterId) {
   try {
     const map = getSessionsMap();
-    map[roomCode] = { playerId, name, emoji, savedAt: Date.now() };
+    map[roomCode] = { playerId, name, emoji, characterId, savedAt: Date.now() };
     localStorage.setItem(SESSIONS_KEY, JSON.stringify(map));
     localStorage.setItem(LAST_ROOM_KEY, roomCode);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ name, emoji }));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ name, emoji, characterId }));
   } catch {
     // Ignorar cuota llena
   }
@@ -138,7 +144,8 @@ const els = {
   roomField: document.getElementById('m-room-field'),
   roomInput: document.getElementById('m-room-input'),
   nameInput: document.getElementById('m-name-input'),
-  emojiGrid: document.getElementById('m-emoji-grid'),
+  characterGrid: document.getElementById('m-character-grid'),
+  selectedCharBadge: document.getElementById('m-selected-char-badge'),
   joinError: document.getElementById('m-join-error'),
   joinBtn: document.getElementById('m-join-btn'),
 
@@ -152,7 +159,7 @@ const els = {
   stage: document.getElementById('m-stage')
 };
 
-let selectedEmoji = AVATAR_EMOJIS[0];
+let selectedCharacterId = CHARACTERS[0].id;
 let activeClient = null;
 let unsubscribeRoom = null;
 let myRoomCode = '';
@@ -169,7 +176,7 @@ let submittedMgNonces = new Set();
 let selectedSwapTargetGiftId = null;
 
 /* ============================================================================
- * AUDIO Y SELECTOR DE EMOJI
+ * AUDIO Y SELECTOR DE PERSONAJE PIXEL ART
  * ============================================================================ */
 
 function updateAudioBtn() {
@@ -183,17 +190,37 @@ els.audioBtn.addEventListener('click', () => {
 });
 updateAudioBtn();
 
-function renderEmojiPicker() {
-  els.emojiGrid.innerHTML = AVATAR_EMOJIS.map((emoji) => `
-    <button type="button" class="emoji-choice ${emoji === selectedEmoji ? 'is-selected' : ''}" data-emoji="${escapeHtml(emoji)}" aria-label="Elegir ${escapeHtml(emoji)}">
-      ${escapeHtml(emoji)}
-    </button>
-  `).join('');
+function renderCharacterPicker() {
+  const chosen = getCharacterById(selectedCharacterId) || CHARACTERS[0];
+  if (els.selectedCharBadge) {
+    els.selectedCharBadge.textContent = chosen.name;
+  }
 
-  els.emojiGrid.querySelectorAll('.emoji-choice').forEach((btn) => {
+  els.characterGrid.innerHTML = CHARACTERS.map((char) => {
+    const isSel = char.id === selectedCharacterId;
+    const sprite = getCharacterSprite(char.id) || escapeHtml(char.emoji);
+    return `
+      <button
+        type="button"
+        class="character-choice ${isSel ? 'is-selected' : ''}"
+        style="--char-accent: ${char.accent};"
+        data-char-id="${escapeHtml(char.id)}"
+        role="radio"
+        aria-checked="${isSel ? 'true' : 'false'}"
+        aria-label="${escapeHtml(char.name)}"
+      >
+        <span class="character-choice-sprite">${sprite}</span>
+        <span class="character-choice-name">${escapeHtml(char.shortName)}</span>
+        <span class="character-choice-sub">${escapeHtml(char.subtitle)}</span>
+      </button>
+    `;
+  }).join('');
+
+  els.characterGrid.querySelectorAll('.character-choice').forEach((btn) => {
     btn.addEventListener('click', () => {
-      selectedEmoji = btn.dataset.emoji;
-      renderEmojiPicker();
+      selectedCharacterId = btn.dataset.charId;
+      soundEngine.playTick();
+      renderCharacterPicker();
     });
   });
 }
@@ -260,12 +287,16 @@ function disconnectToJoinScreen(noticeMsg = '') {
   showJoinError(noticeMsg);
 }
 
-async function connectToRoom(roomCode, playerId, name, emoji, isReconnect = false) {
+async function connectToRoom(roomCode, playerId, name, characterId, isReconnect = false) {
   if (unsubscribeRoom) {
     unsubscribeRoom();
     unsubscribeRoom = null;
   }
   cleanupMinigameLoop();
+
+  const charObj = getCharacterById(characterId) || CHARACTERS[0];
+  const resolvedCharId = charObj.id;
+  const resolvedEmoji = charObj.emoji;
 
   const client = createRoomClient(roomCode);
   const roomSnapshot = await client.getOnce('');
@@ -288,7 +319,8 @@ async function connectToRoom(roomCode, playerId, name, emoji, isReconnect = fals
     await client.setPath(`players/${playerId}`, {
       id: playerId,
       name,
-      emoji,
+      emoji: resolvedEmoji,
+      characterId: resolvedCharId,
       pos: 0,
       minigameWins: 0,
       joinedAt: Date.now(),
@@ -305,7 +337,13 @@ async function connectToRoom(roomCode, playerId, name, emoji, isReconnect = fals
   activeClient = client;
   myRoomCode = roomCode;
   myPlayerId = playerId;
-  saveSession(roomCode, playerId, existingPlayer?.name || name, existingPlayer?.emoji || emoji);
+  saveSession(
+    roomCode,
+    playerId,
+    existingPlayer?.name || name,
+    existingPlayer?.emoji || resolvedEmoji,
+    existingPlayer?.characterId || resolvedCharId
+  );
 
   els.joinView.classList.add('hidden');
   els.playView.classList.remove('hidden');
@@ -356,16 +394,16 @@ els.joinBtn.addEventListener('click', async () => {
   try {
     const sessions = getSessionsMap();
     const playerId = sessions[roomCode]?.playerId || createPlayerId();
-    const ok = await connectToRoom(roomCode, playerId, name, selectedEmoji, false);
+    const ok = await connectToRoom(roomCode, playerId, name, selectedCharacterId, false);
     if (!ok) {
       els.joinBtn.disabled = false;
-      els.joinBtn.textContent = '🎆 Entrar a la Carrera';
+      els.joinBtn.textContent = '🏝️ Entrar a la Isla';
     }
   } catch (err) {
     showJoinError(`Error de conexión: ${err.message || err}`);
   } finally {
     els.joinBtn.disabled = false;
-    els.joinBtn.textContent = '🎆 Entrar a la Carrera';
+    els.joinBtn.textContent = '🏝️ Entrar a la Isla';
   }
 });
 
@@ -398,7 +436,9 @@ function renderPlayerHeader(state) {
     distText = dist === 0 ? ' · 🎁 ¡En el Cofre!' : ` · 🎁 Cofre a ${dist}`;
   }
 
-  els.myAvatar.textContent = me.emoji;
+  const myChar = getCharacterById(me.characterId);
+  els.myAvatar.style.setProperty('--char-accent', myChar?.accent || 'var(--gold-300)');
+  els.myAvatar.innerHTML = renderAvatarHtml(me);
   els.myName.textContent = me.name;
   els.myPos.textContent = `#${pos} ${tile.label}${distText}`;
 
@@ -510,7 +550,7 @@ function renderPlayerState(state) {
       const activePlayer = activePlayerId ? playersMap[activePlayerId] : null;
       els.stage.innerHTML = `
         <div class="m-card" style="text-align:center;">
-          <div style="font-size: 2.8rem; margin-bottom: 6px;">${activePlayer ? escapeHtml(activePlayer.emoji) : '🎲'}</div>
+          <div style="display:flex; justify-content:center; margin-bottom: 8px;">${activePlayer ? renderAvatarHtml(activePlayer, 'char-avatar--xl') : '<span style="font-size:2.8rem;">🎲</span>'}</div>
           <h2 style="margin:0 0 8px 0; font-family: var(--font-pixel); font-size:0.86rem; color: var(--gold-100);">
             Turno de ${activePlayer ? escapeHtml(activePlayer.name) : 'otro jugador'}
           </h2>
@@ -571,8 +611,8 @@ function renderPlayerState(state) {
       const actor = playersMap[pending.playerId];
       els.stage.innerHTML = `
         <div class="m-card" style="text-align:center;">
-          <div style="font-size:2.6rem;">🎁</div>
-          <h2 style="margin:6px 0; font-family:var(--font-pixel); font-size:0.88rem;">${actor ? escapeHtml(actor.emoji + ' ' + actor.name) : 'Jugador'} está eligiendo cofre</h2>
+          <div style="display:flex; justify-content:center; margin-bottom:6px;">${actor ? renderAvatarHtml(actor, 'char-avatar--lg') : '<span style="font-size:2.6rem;">🎁</span>'}</div>
+          <h2 style="margin:6px 0; font-family:var(--font-pixel); font-size:0.88rem;">${actor ? escapeHtml(actor.name) : 'Jugador'} está eligiendo cofre</h2>
           <p style="margin:0; color:var(--text-muted);">¡Pronto sabremos qué paquete abre!</p>
         </div>
       `;
@@ -598,7 +638,7 @@ function renderPlayerState(state) {
                 <button class="m-choice-btn" type="button" data-steal-id="${g.id}">
                   <div>
                     <div>${escapeHtml(g.icon || '🎁')} ${escapeHtml(g.label)}</div>
-                    <div class="m-choice-sub">De ${owner ? escapeHtml(owner.emoji + ' ' + owner.name) : '?'}</div>
+                    <div class="m-choice-sub">De ${owner ? `${renderAvatarHtml(owner, 'char-avatar--xs')} ${escapeHtml(owner.name)}` : '?'}</div>
                   </div>
                   <span style="font-size:0.82rem; color:${nextLock ? 'var(--gold-300)' : '#fda4af'};">
                     ${nextLock ? '2º robo → 🔒' : 'Robo 1/2'}
@@ -625,9 +665,9 @@ function renderPlayerState(state) {
       const actor = playersMap[pending.playerId];
       els.stage.innerHTML = `
         <div class="m-card" style="text-align:center; border-color: rgba(251, 59, 100, 0.5);">
-          <div style="font-size:2.6rem;">🦊</div>
+          <div style="display:flex; justify-content:center; margin-bottom:6px;">${actor ? renderAvatarHtml(actor, 'char-avatar--lg') : '<span style="font-size:2.6rem;">🦊</span>'}</div>
           <h2 style="margin:6px 0; font-family:var(--font-pixel); font-size:0.88rem; color:#fda4af;">¡Alerta de robo!</h2>
-          <p style="margin:0; color:var(--text-muted);">${actor ? escapeHtml(actor.emoji + ' ' + actor.name) : 'Un jugador'} está eligiendo qué regalo desbloqueado robar…</p>
+          <p style="margin:0; color:var(--text-muted);">${actor ? escapeHtml(actor.name) : 'Un jugador'} está eligiendo qué regalo desbloqueado robar…</p>
         </div>
       `;
     }
@@ -685,9 +725,9 @@ function renderMobileMinigame(state) {
 
     els.stage.innerHTML = `
       <div class="m-card" style="text-align:center; border-color:${iWon ? 'var(--gold-300)' : 'var(--ink)'};">
-        <div style="font-size:2.8rem;">${iWon ? '🏆' : '🎮'}</div>
+        <div style="display:flex; justify-content:center; margin-bottom:6px;">${winner ? renderAvatarHtml(winner, 'char-avatar--lg') : `<span style="font-size:2.8rem;">${iWon ? '🏆' : '🎮'}</span>`}</div>
         <h2 style="margin:6px 0; font-family:var(--font-pixel); font-size:0.86rem; color:var(--gold-100);">
-          ${iWon ? '¡Has ganado!' : winner ? `Ganó ${escapeHtml(winner.emoji)} ${escapeHtml(winner.name)}` : 'Ronda cerrada'}
+          ${iWon ? '🏆 ¡Has ganado!' : winner ? `Ganó ${escapeHtml(winner.name)}` : 'Ronda cerrada'}
         </h2>
         ${rewardBadgeHtml}
         <p style="margin:8px 0 0; color:var(--text-muted);">${escapeHtml(mg.summary || '')}</p>
@@ -985,7 +1025,7 @@ function runGroupVoteMobile(state, mg) {
       <div class="m-choice-list">
         ${candidates.map((c) => `
           <button class="m-choice-btn" type="button" data-vote-id="${escapeHtml(c.id)}">
-            <span style="font-size:1.15rem;">${escapeHtml(c.emoji)} ${escapeHtml(c.name)}</span>
+            <span style="display:inline-flex; align-items:center; gap:8px; font-size:1.05rem;">${renderAvatarHtml(c, 'char-avatar--sm')} ${escapeHtml(c.name)}</span>
             <span style="color:var(--gold-300);">Votar →</span>
           </button>
         `).join('')}
@@ -1372,7 +1412,7 @@ function renderMobileMinigameVoting(state, mg) {
         ${candidates.map((c) => `
           <button class="m-choice-btn" type="button" data-vote-imp="${escapeHtml(c.id)}">
             <div>
-              <div>${escapeHtml(c.emoji)} ${escapeHtml(c.name)}</div>
+              <div style="display:inline-flex; align-items:center; gap:6px;">${renderAvatarHtml(c, 'char-avatar--sm')} ${escapeHtml(c.name)}</div>
               <div class="m-choice-sub">Pista: “${escapeHtml(clueByPid[c.id] || '…')}”</div>
             </div>
             <span style="color:#fda4af;">Acusar →</span>
@@ -2046,7 +2086,7 @@ function runDanceFreezeMobile(mg) {
  * ============================================================================ */
 
 async function bootstrap() {
-  renderEmojiPicker();
+  renderCharacterPicker();
 
   if (!isFirebaseConfigured() && !isDemoMode()) {
     els.firebaseWarning.classList.remove('hidden');
@@ -2056,9 +2096,9 @@ async function bootstrap() {
   if (profile.name) {
     els.nameInput.value = profile.name;
   }
-  if (profile.emoji && AVATAR_EMOJIS.includes(profile.emoji)) {
-    selectedEmoji = profile.emoji;
-    renderEmojiPicker();
+  if (profile.characterId && getCharacterById(profile.characterId)) {
+    selectedCharacterId = profile.characterId;
+    renderCharacterPicker();
   }
 
   const params = new URLSearchParams(window.location.search);
@@ -2082,7 +2122,7 @@ async function bootstrap() {
         candidateRoom,
         s.playerId,
         s.name || profile.name || 'Invitado',
-        s.emoji || selectedEmoji,
+        s.characterId || selectedCharacterId,
         true
       );
       if (reconnected) return;

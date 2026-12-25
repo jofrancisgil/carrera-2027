@@ -655,7 +655,107 @@ export const MINIGAME_META = {
 };
 
 /**
- * Emojis de avatar entre los que pueden elegir los jugadores en el móvil.
+ * Personajes seleccionables del juego (pixel art).
+ * Cada personaje tiene su sprite en island-art.js (CHARACTER_SPRITES[id]).
+ * Puedes editar nombres, subtítulos o personalizar el personaje "X" cuando quieras.
+ */
+export const CHARACTERS = [
+  {
+    id: 'english_m',
+    name: 'El maestro de inglés',
+    shortName: 'Maestro Inglés',
+    subtitle: 'Pelo castaño corto',
+    emoji: '📘',
+    accent: '#2563eb'
+  },
+  {
+    id: 'accountant_f',
+    name: 'La contable',
+    shortName: 'La Contable',
+    subtitle: 'Pelo largo negro',
+    emoji: '🧮',
+    accent: '#059669'
+  },
+  {
+    id: 'spa_mkt_f',
+    name: 'Marketing de Spa',
+    shortName: 'Marketing Spa',
+    subtitle: 'Pelo negro largo rizado',
+    emoji: '🪷',
+    accent: '#14b8a6'
+  },
+  {
+    id: 'locksmith_m',
+    name: 'El cerrajero',
+    shortName: 'El Cerrajero',
+    subtitle: 'Pelo corto negro',
+    emoji: '🔑',
+    accent: '#d97706'
+  },
+  {
+    id: 'english_f',
+    name: 'La maestra de inglés',
+    shortName: 'Maestra Inglés',
+    subtitle: 'Pelo largo rubio',
+    emoji: '🍎',
+    accent: '#e11d48'
+  },
+  {
+    id: 'tax_inspector_m',
+    name: 'Inspector de Hacienda',
+    shortName: 'Hacienda',
+    subtitle: 'Pelo corto negro',
+    emoji: '💼',
+    accent: '#475569'
+  },
+  {
+    id: 'sec_english_f',
+    name: 'Profe de inglés (ESO)',
+    shortName: 'Profe ESO',
+    subtitle: 'Pelo castaño rizado corto',
+    emoji: '📚',
+    accent: '#9333ea'
+  },
+  {
+    id: 'hospital_m',
+    name: 'Trabajador de hospital',
+    shortName: 'Hospital',
+    subtitle: 'Pelo corto negro',
+    emoji: '🏥',
+    accent: '#0284c7'
+  },
+  {
+    id: 'cafe_f',
+    name: 'Dependienta de cafetería',
+    shortName: 'Cafetería',
+    subtitle: 'Pelo medio negro',
+    emoji: '☕',
+    accent: '#b45309'
+  },
+  {
+    id: 'lawyer_f',
+    name: 'La abogada',
+    shortName: 'La Abogada',
+    subtitle: 'Pelo largo negro',
+    emoji: '⚖️',
+    accent: '#334155'
+  },
+  {
+    id: 'mystery_x',
+    name: 'Personaje X',
+    shortName: 'Personaje X',
+    subtitle: 'Misterioso · Próximamente',
+    emoji: '❓',
+    accent: '#6366f1'
+  }
+];
+
+export function getCharacterById(id) {
+  return CHARACTERS.find((c) => c.id === id) || null;
+}
+
+/**
+ * Emojis de respaldo (compatibilidad con sesiones anteriores).
  */
 export const AVATAR_EMOJIS = [
   '🥳', '🦊', '🐯', '🦁', '🐸', '🐙',

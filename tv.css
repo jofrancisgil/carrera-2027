@@ -751,20 +751,28 @@ body.is-final-round .island-center-hud {
 }
 
 .token-avatar {
-  width: clamp(26px, 2.5vw, 36px);
-  height: clamp(26px, 2.5vw, 36px);
-  background: #14224a;
-  border: 3px solid #fff;
-  box-shadow: 2px 2px 0 #0b0717;
+  width: clamp(32px, 3vw, 44px);
+  height: clamp(32px, 3vw, 44px);
+  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.18), rgba(11, 18, 40, 0.92));
+  border: 3px solid var(--char-accent, #ffffff);
+  outline: 2px solid #0b0717;
+  box-shadow: 0 3px 0 #0b0717, inset 0 2px 0 rgba(255, 255, 255, 0.28);
   display: grid;
   place-items: center;
+  padding: 2px;
   font-size: clamp(0.95rem, 1.35vw, 1.3rem);
   line-height: 1;
 }
 
+.token-avatar .char-avatar {
+  width: 100%;
+  height: 100%;
+}
+
 .player-token.is-active .token-avatar {
   border-color: var(--gold-300);
-  background: #3d2c0b;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 242, 166, 0.42), rgba(61, 44, 11, 0.95));
+  box-shadow: 0 3px 0 #0b0717, 0 0 10px rgba(255, 217, 90, 0.75);
 }
 
 .token-name {
@@ -772,9 +780,9 @@ body.is-final-round .island-center-hud {
   font-weight: 700;
   color: #fff;
   background: var(--ink);
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.4);
   padding: 0px 4px;
-  max-width: 68px;
+  max-width: 72px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
