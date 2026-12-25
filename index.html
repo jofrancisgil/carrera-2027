@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Carrera hacia 2027 — Mando Móvil</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥂</text></svg>" />
-  <meta name="description" content="Mando móvil en tiempo real para invitados de la fiesta de Nochevieja Carrera hacia 2027." />
+  <title>Carrera hacia 2027 — Isla Pixel Party (Móvil)</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏝️</text></svg>" />
+  <meta name="description" content="Mando móvil pixel-art estilo Mario Party para invitados de Carrera hacia 2027." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;800&family=Outfit:wght@400;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Press+Start+2P&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./mobile.css" />
 </head>
@@ -16,10 +16,10 @@
   <div class="mobile-app">
     <header class="m-header">
       <div class="m-brand">
-        <div class="m-brand-icon" aria-hidden="true">🥂</div>
+        <div class="m-brand-icon" aria-hidden="true">🏝️</div>
         <div>
-          <h1>Carrera hacia 2027</h1>
-          <div id="m-header-sub" style="font-size: 0.74rem; color: var(--text-muted);">Mando del invitado</div>
+          <h1>Carrera 2027</h1>
+          <div id="m-header-sub" style="font-size: 0.78rem; color: var(--text-muted);">Isla Pixel Party</div>
         </div>
       </div>
       <div class="m-header-actions">
@@ -34,12 +34,17 @@
       </span>
     </div>
 
+    <!-- Banner visible durante la Última Ronda de Robos -->
+    <div id="m-final-round-banner" class="m-final-round-banner hidden" role="status">
+      🔥 ÚLTIMA RONDA DE ROBOS
+    </div>
+
     <!-- PANTALLA DE UNIÓN / RECONEXIÓN -->
     <main id="m-join-view" class="m-card m-join-card">
       <div id="m-auto-room-badge" class="m-auto-room-badge hidden">
         <div>
-          <div style="font-size: 0.76rem; color: var(--text-muted);">Sala detectada por QR</div>
-          <strong class="mono" style="font-size: 1.2rem; letter-spacing: 0.16em; color: var(--gold-300);" id="m-detected-room">----</strong>
+          <div style="font-size: 0.8rem; color: #dcfce7;">Sala detectada por QR</div>
+          <strong class="mono" style="font-size: 1.05rem; letter-spacing: 0.14em; color: var(--gold-300);" id="m-detected-room">----</strong>
         </div>
         <button id="m-change-room-btn" class="m-link-btn" type="button">Cambiar sala</button>
       </div>
@@ -55,25 +60,25 @@
       </div>
 
       <div class="m-field">
-        <label>Elige tu emoji</label>
+        <label>Elige tu avatar</label>
         <div id="m-emoji-grid" class="emoji-grid" role="radiogroup" aria-label="Elige tu emoji"></div>
       </div>
 
       <div id="m-join-error" class="m-error-text hidden"></div>
 
-      <button id="m-join-btn" class="btn btn-gold" style="padding: 16px; font-size: 1.12rem;" type="button">
-        🎆 Entrar a la Carrera
+      <button id="m-join-btn" class="btn btn-gold" style="padding: 15px; font-size: 1.15rem;" type="button">
+        🏝️ Entrar a la Isla
       </button>
     </main>
 
     <!-- PANTALLA ACTIVA DEL JUGADOR -->
-    <section id="m-play-view" class="hidden" style="display:flex; flex-direction:column; gap:12px; flex:1;">
+    <section id="m-play-view" class="hidden" style="display:flex; flex-direction:column; gap:10px; flex:1;">
       <div class="m-player-strip">
         <div class="m-player-id">
           <div id="m-my-avatar" class="m-player-avatar">🥳</div>
           <div style="min-width:0;">
             <div id="m-my-name" class="m-player-name">Jugador</div>
-            <div id="m-my-pos" class="m-player-pos">Casilla 0/39 · Salida: 31 Dic</div>
+            <div id="m-my-pos" class="m-player-pos">Casilla #0 · Puerto 2027</div>
             <div id="m-my-stars" class="m-stars-badge">⭐ 0/3 para regalo</div>
           </div>
         </div>

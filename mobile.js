@@ -17,6 +17,7 @@ import {
   MINIGAME_WINS_FOR_GIFT,
   MAX_STEALS_BEFORE_LOCK
 } from './game-data.js';
+import { PIXEL_SPRITES, getPixelDieFace } from './island-art.js';
 import {
   createRoomClient,
   isFirebaseConfigured,
@@ -24,7 +25,7 @@ import {
 } from './firebase-config.js';
 import { soundEngine } from './audio.js';
 
-const LAST_TILE = BOARD_TILES.length - 1;
+const BOARD_LEN = BOARD_TILES.length;
 
 const SESSIONS_KEY = 'carrera2027_sessions';
 const LAST_ROOM_KEY = 'carrera2027_last_room';
@@ -128,6 +129,7 @@ const els = {
   roomPill: document.getElementById('m-room-pill'),
   audioBtn: document.getElementById('m-audio-btn'),
   firebaseWarning: document.getElementById('m-firebase-warning'),
+  finalRoundBanner: document.getElementById('m-final-round-banner'),
 
   joinView: document.getElementById('m-join-view'),
   autoRoomBadge: document.getElementById('m-auto-room-badge'),
@@ -378,16 +380,32 @@ els.leaveBtn.addEventListener('click', () => {
 function renderPlayerHeader(state) {
   const me = state.players?.[myPlayerId];
   if (!me) return;
-  const pos = Math.max(0, Math.min(LAST_TILE, Number(me.pos || 0)));
+  const pos = ((Number(me.pos || 0) % BOARD_LEN) + BOARD_LEN) % BOARD_LEN;
   const tile = BOARD_TILES[pos] || BOARD_TILES[0];
+  const finalRound = Boolean(state.meta?.finalRoundActive);
+  const left = Number(state.meta?.finalRoundTurnsLeft || 0);
+
+  if (els.finalRoundBanner) {
+    els.finalRoundBanner.classList.toggle('hidden', !finalRound);
+    if (finalRound) {
+      els.finalRoundBanner.textContent = `🔥 ÚLTIMA RONDA DE ROBOS · Quedan ${left} ${left === 1 ? 'turno' : 'turnos'}`;
+    }
+  }
+
+  let distText = '';
+  if (!finalRound && state.giftTileIndex !== null && state.giftTileIndex !== undefined) {
+    const dist = (Number(state.giftTileIndex) - pos + BOARD_LEN) % BOARD_LEN;
+    distText = dist === 0 ? ' · 🎁 ¡En el Cofre!' : ` · 🎁 Cofre a ${dist}`;
+  }
 
   els.myAvatar.textContent = me.emoji;
   els.myName.textContent = me.name;
-  els.myPos.textContent = `Casilla ${pos}/${LAST_TILE} · ${tile.icon} ${tile.label}`;
+  els.myPos.textContent = `#${pos} ${tile.label}${distText}`;
 
   const wins = Math.max(0, Number(me.minigameWins || 0));
   const isHot = wins >= MINIGAME_WINS_FOR_GIFT - 1;
   if (els.myStars) {
+    els.myStars.classList.toggle('hidden', finalRound);
     els.myStars.classList.toggle('is-hot', isHot);
     els.myStars.textContent = isHot
       ? `⭐ ${wins}/${MINIGAME_WINS_FOR_GIFT} para regalo ✨`
@@ -406,13 +424,13 @@ function renderPlayerHeader(state) {
   lastGiftCount = gifts.length;
 
   if (gifts.length === 0) {
-    els.myGifts.innerHTML = `<span class="m-gift-tag" style="opacity:0.7;">🎁 Sin regalos aún</span>`;
+    els.myGifts.innerHTML = `<span class="m-gift-tag" style="opacity:0.75;">${PIXEL_SPRITES.chest} Sin regalos aún</span>`;
   } else {
     els.myGifts.innerHTML = gifts.map((g) => `
       <span class="m-gift-tag ${g.locked ? 'is-locked' : ''}">
         <span>${escapeHtml(g.icon || '🎁')}</span>
         <span>${escapeHtml(g.label)}</span>
-        ${g.locked ? '<span>🔒</span>' : g.stealCount ? `<span style="opacity:0.75;">(${g.stealCount}/2)</span>` : ''}
+        ${g.locked ? PIXEL_SPRITES.lock : g.stealCount ? `<span style="opacity:0.8;">(${g.stealCount}/2)</span>` : ''}
       </span>
     `).join('');
   }
@@ -434,7 +452,7 @@ function renderPlayerState(state) {
   }
   lastWasMyTurn = isMyTurn;
 
-  if ((status === 'FINAL_SWAP' || status === 'PODIUM') && lastStatus !== status) {
+  if (status === 'PODIUM' && lastStatus !== status) {
     vibrate([100, 50, 100, 50, 220]);
   }
   lastStatus = status;
@@ -454,10 +472,10 @@ function renderPlayerState(state) {
     const count = Object.keys(playersMap).length;
     els.stage.innerHTML = `
       <div class="m-card" style="text-align:center;">
-        <div style="font-size: 3rem; margin-bottom: 6px;">🥂</div>
-        <h2 style="margin:0 0 8px 0; font-family: var(--font-display); color: var(--gold-100);">¡Ya estás dentro!</h2>
-        <p style="margin:0; color: var(--text-muted); line-height: 1.45;">
-          Mira tu avatar en la televisión. Hay <strong>${count}</strong> ${count === 1 ? 'jugador' : 'jugadores'} en el Lobby esperando a que el anfitrión inicie la partida.
+        <div style="font-size: 3rem; margin-bottom: 6px;">🏝️</div>
+        <h2 style="margin:0 0 8px 0; font-family: var(--font-pixel); font-size:0.95rem; color: var(--gold-300);">¡En el Puerto!</h2>
+        <p style="margin:0; color: var(--text-muted); line-height: 1.4;">
+          Mira tu avatar en la TV. Hay <strong>${count}</strong> ${count === 1 ? 'jugador' : 'jugadores'} listos para zarpar por la Isla Pixel Party.
         </p>
       </div>
     `;
@@ -466,13 +484,14 @@ function renderPlayerState(state) {
 
   if (status === 'BOARD_TURN') {
     if (isMyTurn) {
+      const finalRound = Boolean(state.meta?.finalRoundActive);
       els.stage.innerHTML = `
-        <div class="m-card" style="text-align:center; border-color: var(--border-gold);">
-          <div style="color: var(--gold-300); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.82rem; margin-bottom: 10px;">
-            ¡Es tu turno!
+        <div class="m-card" style="text-align:center; border-color: var(--gold-300);">
+          <div style="color: var(--gold-300); font-weight: 700; text-transform: uppercase; font-size: 0.9rem; margin-bottom: 10px;">
+            ${finalRound ? '🔥 ¡Tu turno en Última Ronda!' : '¡Es tu turno!'}
           </div>
           <button id="m-roll-btn" class="btn btn-gold m-big-action-btn" type="button">
-            <span class="m-big-action-icon">🎲</span>
+            <span class="m-big-action-icon">${getPixelDieFace(6)}</span>
             <span>Tirar Dado</span>
           </button>
         </div>
@@ -492,10 +511,10 @@ function renderPlayerState(state) {
       els.stage.innerHTML = `
         <div class="m-card" style="text-align:center;">
           <div style="font-size: 2.8rem; margin-bottom: 6px;">${activePlayer ? escapeHtml(activePlayer.emoji) : '🎲'}</div>
-          <h2 style="margin:0 0 8px 0; font-family: var(--font-display); color: var(--gold-100);">
+          <h2 style="margin:0 0 8px 0; font-family: var(--font-pixel); font-size:0.86rem; color: var(--gold-100);">
             Turno de ${activePlayer ? escapeHtml(activePlayer.name) : 'otro jugador'}
           </h2>
-          <p style="margin:0; color: var(--text-muted);">Sigue la carrera en la televisión y prepárate por si cae un minijuego.</p>
+          <p style="margin:0; color: var(--text-muted);">Sigue la isla en la TV y prepárate por si toca Arena Arcade.</p>
         </div>
       `;
     }
@@ -506,11 +525,11 @@ function renderPlayerState(state) {
     const label = status === 'ROLLING'
       ? '🎲 Tirando el dado…'
       : status === 'MOVING'
-        ? '🏃 Avanzando por el tablero…'
-        : '✨ ¡Carta de Evento en la TV!';
+        ? '🏃 Avanzando por la isla…'
+        : '🗿 ¡Tótem Tiki en la TV!';
     els.stage.innerHTML = `
       <div class="m-card" style="text-align:center;">
-        <h2 style="margin:0 0 8px 0; font-family: var(--font-display); color: var(--gold-100);">${label}</h2>
+        <h2 style="margin:0 0 8px 0; font-family: var(--font-pixel); font-size:0.9rem; color: var(--gold-300);">${label}</h2>
         <p style="margin:0; color: var(--text-muted);">Mira la pantalla de la televisión.</p>
       </div>
     `;
@@ -523,8 +542,8 @@ function renderPlayerState(state) {
         .filter((g) => !g.ownerId)
         .sort((a, b) => Number(a.id) - Number(b.id));
       els.stage.innerHTML = `
-        <div class="m-card" style="border-color: var(--border-gold);">
-          <h2 style="margin:0 0 6px 0; font-family: var(--font-display); color: var(--gold-300);">🎁 ¡Elige una caja!</h2>
+        <div class="m-card" style="border-color: var(--gold-300);">
+          <h2 style="margin:0 0 6px 0; font-family: var(--font-pixel); font-size:0.88rem; color: var(--gold-300);">🎁 ¡Elige una caja!</h2>
           <p style="margin:0 0 12px 0; font-size:0.92rem; color: var(--text-muted);">${escapeHtml(pending.reason || 'Elige un paquete libre de la mesa y ábrelo en directo.')}</p>
           <div class="m-choice-list">
             ${freeGifts.map((g) => `
@@ -553,7 +572,7 @@ function renderPlayerState(state) {
       els.stage.innerHTML = `
         <div class="m-card" style="text-align:center;">
           <div style="font-size:2.6rem;">🎁</div>
-          <h2 style="margin:6px 0; font-family:var(--font-display);">${actor ? escapeHtml(actor.emoji + ' ' + actor.name) : 'Jugador'} está eligiendo cofre</h2>
+          <h2 style="margin:6px 0; font-family:var(--font-pixel); font-size:0.88rem;">${actor ? escapeHtml(actor.emoji + ' ' + actor.name) : 'Jugador'} está eligiendo cofre</h2>
           <p style="margin:0; color:var(--text-muted);">¡Pronto sabremos qué paquete abre!</p>
         </div>
       `;
@@ -569,7 +588,7 @@ function renderPlayerState(state) {
         .sort((a, b) => Number(a.id) - Number(b.id));
       els.stage.innerHTML = `
         <div class="m-card" style="border-color: rgba(251, 59, 100, 0.7);">
-          <h2 style="margin:0 0 6px 0; font-family: var(--font-display); color: #fda4af;">🦊 ¡Elige qué regalo robar!</h2>
+          <h2 style="margin:0 0 6px 0; font-family: var(--font-pixel); font-size:0.88rem; color: #fda4af;">🦊 ¡Elige qué regalo robar!</h2>
           <p style="margin:0 0 12px 0; font-size:0.92rem; color: var(--text-muted);">${escapeHtml(pending.reason || '')}</p>
           <div class="m-choice-list">
             ${stealable.map((g) => {
@@ -607,7 +626,7 @@ function renderPlayerState(state) {
       els.stage.innerHTML = `
         <div class="m-card" style="text-align:center; border-color: rgba(251, 59, 100, 0.5);">
           <div style="font-size:2.6rem;">🦊</div>
-          <h2 style="margin:6px 0; font-family:var(--font-display); color:#fda4af;">¡Alerta de robo!</h2>
+          <h2 style="margin:6px 0; font-family:var(--font-pixel); font-size:0.88rem; color:#fda4af;">¡Alerta de robo!</h2>
           <p style="margin:0; color:var(--text-muted);">${actor ? escapeHtml(actor.emoji + ' ' + actor.name) : 'Un jugador'} está eligiendo qué regalo desbloqueado robar…</p>
         </div>
       `;
@@ -615,129 +634,13 @@ function renderPlayerState(state) {
     return;
   }
 
-  if (status === 'FINAL_SWAP' && pending) {
-    if (pending.playerId === myPlayerId) {
-      const rivalGifts = Object.values(state.gifts || {})
-        .filter((g) => g.ownerId && g.ownerId !== myPlayerId)
-        .sort((a, b) => Number(a.id) - Number(b.id));
-      const myOwned = Object.values(state.gifts || {})
-        .filter((g) => g.ownerId === myPlayerId)
-        .sort((a, b) => Number(a.id) - Number(b.id));
-
-      els.stage.innerHTML = `
-        <div class="m-card" style="border-color: var(--border-gold);">
-          <h2 style="margin:0 0 6px 0; font-family: var(--font-display); color: var(--gold-300);">🏆 ¡Meta 2027! Intercambio Final</h2>
-          <p style="margin:0 0 12px 0; font-size:0.9rem; color: var(--text-muted);">
-            Por llegar primero, puedes elegir <strong>cualquier regalo de otro jugador (¡incluso 🔒!)</strong>.
-          </p>
-
-          <div style="font-size:0.8rem; font-weight:700; color:var(--text-muted); margin-bottom:6px;">
-            1. Elige el regalo que quieres llevarte:
-          </div>
-          <div class="m-choice-list" style="margin-bottom:12px;">
-            ${rivalGifts.map((g) => {
-              const owner = playersMap[g.ownerId];
-              const isSel = selectedSwapTargetGiftId === g.id;
-              return `
-                <button class="m-choice-btn ${isSel ? 'is-selected' : ''}" type="button" data-target-gift="${g.id}">
-                  <div>
-                    <div>${escapeHtml(g.icon || '🎁')} ${escapeHtml(g.label)} ${g.locked ? '🔒' : ''}</div>
-                    <div class="m-choice-sub">Actual: ${owner ? escapeHtml(owner.emoji + ' ' + owner.name) : '?'}</div>
-                  </div>
-                  <span>${isSel ? '✅ Elegido' : 'Elegir'}</span>
-                </button>
-              `;
-            }).join('')}
-          </div>
-
-          ${selectedSwapTargetGiftId && myOwned.length > 0 ? `
-            <div style="font-size:0.8rem; font-weight:700; color:var(--text-muted); margin-bottom:6px;">
-              2. ¿Cuál de tus regalos entregas a cambio?
-            </div>
-            <div class="m-choice-list" style="margin-bottom:12px;">
-              ${myOwned.map((mg) => `
-                <button class="m-choice-btn" type="button" data-give-gift="${mg.id}">
-                  <span>${escapeHtml(mg.icon || '🎁')} Dar ${escapeHtml(mg.label)}</span>
-                  <span style="color:var(--gold-300);">Confirmar cambio →</span>
-                </button>
-              `).join('')}
-            </div>
-          ` : ''}
-
-          <button id="m-keep-gifts-btn" class="btn btn-ghost" style="width:100%;" type="button">
-            Conservar mis regalos (Cerrar 2027)
-          </button>
-        </div>
-      `;
-
-      els.stage.querySelectorAll('[data-target-gift]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const targetId = Number(btn.dataset.targetGift);
-          if (myOwned.length === 0) {
-            await activeClient.setPath('inputs/finalSwapChoice', {
-              playerId: myPlayerId,
-              mode: 'SWAP',
-              targetGiftId: targetId,
-              giveGiftId: null,
-              nonce: createNonce(),
-              at: Date.now()
-            });
-            return;
-          }
-          selectedSwapTargetGiftId = targetId;
-          renderedStageKey = '';
-          renderPlayerState(latestState);
-        });
-      });
-
-      els.stage.querySelectorAll('[data-give-gift]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const giveId = Number(btn.dataset.giveGift);
-          await activeClient.setPath('inputs/finalSwapChoice', {
-            playerId: myPlayerId,
-            mode: 'SWAP',
-            targetGiftId: selectedSwapTargetGiftId,
-            giveGiftId: giveId,
-            nonce: createNonce(),
-            at: Date.now()
-          });
-        });
-      });
-
-      document.getElementById('m-keep-gifts-btn').addEventListener('click', async () => {
-        await activeClient.setPath('inputs/finalSwapChoice', {
-          playerId: myPlayerId,
-          mode: 'KEEP',
-          targetGiftId: null,
-          giveGiftId: null,
-          nonce: createNonce(),
-          at: Date.now()
-        });
-      });
-    } else {
-      const winner = playersMap[pending.playerId];
-      els.stage.innerHTML = `
-        <div class="m-card" style="text-align:center;">
-          <div style="font-size:2.8rem;">🏆</div>
-          <h2 style="margin:6px 0; font-family:var(--font-display); color:var(--gold-300);">
-            ¡${winner ? escapeHtml(winner.name) : 'Ganador'} llegó a 2027!
-          </h2>
-          <p style="margin:0; color:var(--text-muted);">Está realizando su intercambio final libre (incluso sobre cajas 🔒)…</p>
-        </div>
-      `;
-    }
-    return;
-  }
-
   if (status === 'PODIUM') {
-    const winner = state.winnerId ? playersMap[state.winnerId] : null;
     els.stage.innerHTML = `
-      <div class="m-card" style="text-align:center; border-color: var(--border-gold);">
-        <div style="font-size:3rem;">🎆🥂🏆</div>
-        <h2 style="margin:6px 0; font-family:var(--font-display); color:var(--gold-100);">¡Feliz 2027!</h2>
+      <div class="m-card" style="text-align:center; border-color: var(--gold-300);">
+        <div style="font-size:3rem;">🎆🏝️🏆</div>
+        <h2 style="margin:8px 0; font-family:var(--font-pixel); font-size:0.95rem; color:var(--gold-300);">¡Feliz 2027!</h2>
         <p style="margin:0; color:var(--text-muted);">
-          ${winner ? `Ganó la carrera <strong>${escapeHtml(winner.emoji)} ${escapeHtml(winner.name)}</strong>.` : ''}
-          Mira tus regalos finales arriba y abre la tabla completa en la TV.
+          ¡Se acabaron los regalos y la Última Ronda! Mira arriba tu botín y el podio completo en la TV.
         </p>
       </div>
     `;
@@ -760,12 +663,12 @@ function renderMobileMinigame(state) {
   if (mg.phase === 'INTRO') {
     vibrate([90, 50, 150]);
     els.stage.innerHTML = `
-      <div class="m-card" style="text-align:center; border-color: rgba(16, 185, 129, 0.6);">
+      <div class="m-card" style="text-align:center; border-color: #22c55e;">
         <div style="font-size:3rem;">${escapeHtml(meta.icon)}</div>
-        <h2 style="margin:6px 0; font-family:var(--font-display); color:var(--gold-100);">${escapeHtml(meta.title)}</h2>
+        <h2 style="margin:6px 0; font-family:var(--font-pixel); font-size:0.9rem; color:var(--gold-300);">${escapeHtml(meta.title)}</h2>
         <p style="margin:0 0 12px 0; color:var(--text-muted);">${escapeHtml(meta.shortRule)}</p>
-        ${mg.prompt ? `<div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,0.08); font-weight:700; margin-bottom:10px;">“${escapeHtml(mg.prompt)}”</div>` : ''}
-        <div style="color:#6ee7b7; font-weight:800;">¡Prepárate! Empieza en unos segundos…</div>
+        ${mg.prompt ? `<div style="padding:10px 12px; background:#0b1630; border:2px solid var(--ink); font-weight:700; margin-bottom:10px;">“${escapeHtml(mg.prompt)}”</div>` : ''}
+        <div style="color:#86efac; font-weight:700;">¡Prepárate! Empieza en nada…</div>
       </div>
     `;
     return;
@@ -776,23 +679,18 @@ function renderMobileMinigame(state) {
     const iWon = mg.winnerId === myPlayerId;
     if (iWon) vibrate([120, 60, 180]);
 
-    let rewardBadgeHtml = '';
-    if (mg.winnerId && winner) {
-      const winnerStars = Math.max(0, Number(winner.minigameWins || 0));
-      const reachedGift = Boolean(mg.wonGift || mg.grantedGift || winnerStars === 0);
-      rewardBadgeHtml = reachedGift
-        ? `<div class="m-mg-result-badge is-gift">🎁 ¡${MINIGAME_WINS_FOR_GIFT}/${MINIGAME_WINS_FOR_GIFT} estrellas! Premio de regalo</div>`
-        : `<div class="m-mg-result-badge">⭐ +1 estrella (${winnerStars}/${MINIGAME_WINS_FOR_GIFT} para regalo)</div>`;
-    }
+    const rewardBadgeHtml = mg.rewardBanner
+      ? `<div class="mg-reward-badge ${mg.earnedGift ? 'is-gift' : ''}">${escapeHtml(mg.rewardBanner)}</div>`
+      : '';
 
     els.stage.innerHTML = `
-      <div class="m-card" style="text-align:center; border-color:${iWon ? 'var(--border-gold)' : 'var(--border-subtle)'};">
+      <div class="m-card" style="text-align:center; border-color:${iWon ? 'var(--gold-300)' : 'var(--ink)'};">
         <div style="font-size:2.8rem;">${iWon ? '🏆' : '🎮'}</div>
-        <h2 style="margin:6px 0; font-family:var(--font-display); color:var(--gold-100);">
-          ${iWon ? '¡Has ganado el minijuego!' : winner ? `Ganó ${escapeHtml(winner.emoji)} ${escapeHtml(winner.name)}` : 'Ronda cerrada'}
+        <h2 style="margin:6px 0; font-family:var(--font-pixel); font-size:0.86rem; color:var(--gold-100);">
+          ${iWon ? '¡Has ganado!' : winner ? `Ganó ${escapeHtml(winner.emoji)} ${escapeHtml(winner.name)}` : 'Ronda cerrada'}
         </h2>
         ${rewardBadgeHtml}
-        <p style="margin:0; color:var(--text-muted);">${escapeHtml(mg.summary || '')}</p>
+        <p style="margin:8px 0 0; color:var(--text-muted);">${escapeHtml(mg.summary || '')}</p>
       </div>
     `;
     return;
@@ -805,7 +703,7 @@ function renderMobileMinigame(state) {
     els.stage.innerHTML = `
       <div class="m-card" style="text-align:center;">
         <div style="font-size:2.6rem;">✅</div>
-        <h2 style="margin:6px 0; font-family:var(--font-display);">Resultado enviado</h2>
+        <h2 style="margin:6px 0; font-family:var(--font-pixel); font-size:0.88rem;">Resultado enviado</h2>
         <p style="margin:0; color:var(--text-muted);">Esperando a que terminen los demás jugadores…</p>
       </div>
     `;
@@ -1051,11 +949,11 @@ function runGroupVoteMobile(state, mg) {
     .filter((p) => p && (turnOrder.length < 2 || p.id !== myPlayerId));
 
   els.stage.innerHTML = `
-    <div class="m-card" style="border-color: var(--border-gold);">
+    <div class="m-card" style="border-color: var(--gold-300);">
       <div style="font-size:0.82rem; font-weight:800; color:var(--gold-300); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:6px;">
         🗳️ Votación Secreta del Grupo
       </div>
-      <h2 style="margin:0 0 14px 0; font-family:var(--font-display); font-size:1.35rem; color:var(--gold-100);">
+      <h2 style="margin:0 0 14px 0; font-family:var(--font-pixel); font-size:0.86rem; line-height:1.45; color:var(--gold-100);">
         “${escapeHtml(mg.prompt)}”
       </h2>
       <div class="m-choice-list">
@@ -1076,7 +974,7 @@ function runGroupVoteMobile(state, mg) {
       els.stage.innerHTML = `
         <div class="m-card" style="text-align:center;">
           <div style="font-size:2.6rem;">🤫✅</div>
-          <h2 style="margin:6px 0; font-family:var(--font-display);">Voto secreto enviado</h2>
+          <h2 style="margin:6px 0; font-family:var(--font-pixel); font-size:0.88rem;">Voto secreto enviado</h2>
           <p style="margin:0; color:var(--text-muted);">Esperando al resto del grupo…</p>
         </div>
       `;
@@ -1210,7 +1108,7 @@ function runTriviaFlashMobile(mg) {
   const correctIndex = Number(q.correctIndex ?? 0);
 
   els.stage.innerHTML = `
-    <div class="m-card" style="border-color: var(--border-gold);">
+    <div class="m-card" style="border-color: var(--gold-300);">
       <div style="font-size:0.8rem; font-weight:800; color:var(--gold-300); text-transform:uppercase; letter-spacing:0.08em; margin-bottom:8px;">
         ⚡ Trivia Relámpago
       </div>
@@ -1283,7 +1181,7 @@ function runToastBalanceMobile(mg) {
   const SWEEP_MS = 1150;
 
   els.stage.innerHTML = `
-    <div class="m-card" style="text-align:center; border-color: var(--border-gold);">
+    <div class="m-card" style="text-align:center; border-color: var(--gold-300);">
       <div style="font-weight:800; color:var(--gold-300); margin-bottom:4px;">🥂 Brindis Perfecto</div>
       <div style="font-size:0.86rem; color:var(--text-muted); margin-bottom:10px;">
         ¡Para las copas exactamente en el <strong>50.0%</strong> dorado!

@@ -19,115 +19,105 @@ export const MAX_STEALS_BEFORE_LOCK = 2; // Con 2 robos queda bloqueado (🔒) p
 export const MINIGAME_WINS_FOR_GIFT = 3; // Cada 3 victorias en minijuegos se consigue un regalo (cofre libre o robo)
 
 /**
- * Tipos de casilla del tablero (40 casillas en total: índices 0 a 39).
- * Colores y etiquetas usadas tanto en la TV como en el móvil.
+ * Tipos de casilla del tablero circular (32 casillas: índices 0 a 31).
+ * El Cofre Móvil (GIFT_SPOT) se coloca dinámicamente sobre UNA sola casilla
+ * (`giftTileIndex`) y salta al azar cada vez que alguien pasa o cae en ella.
  */
 export const TILE_TYPES = {
   START: {
     key: 'START',
-    name: 'Salida: 31 Dic',
-    badge: 'Salida',
+    name: 'Puerto 2027',
+    badge: 'Puerto',
     colorClass: 'tile-start',
-    description: '¡Empieza la última carrera del año hacia 2027!'
+    description: '¡Puerto central de la Isla Pixel Party!'
   },
   NORMAL: {
     key: 'NORMAL',
-    name: 'Nochevieja',
-    badge: 'Normal',
+    name: 'Playa Tropical',
+    badge: 'Playa',
     colorClass: 'tile-normal',
-    description: 'Brindis tranquilo. Pasa el turno al siguiente jugador.'
+    description: 'Brisa marina y descanso. Pasa el turno.'
+  },
+  GIFT_SPOT: {
+    key: 'GIFT_SPOT',
+    name: 'Cofre Móvil',
+    badge: 'Regalo',
+    colorClass: 'tile-gift-spot',
+    description: '¡Al pasar o caer aquí abres una caja libre y el cofre salta al azar!'
   },
   CHEST: {
     key: 'CHEST',
-    name: 'Cofre de Regalo',
+    name: 'Cofre del Tesoro',
     badge: 'Cofre',
-    colorClass: 'tile-chest',
+    colorClass: 'tile-gift-spot',
     description: '¡Elige una caja libre de la mesa y ábrela en directo!'
   },
   STEAL: {
     key: 'STEAL',
-    name: '¡Robo Festivo!',
+    name: 'Cala Pirata',
     badge: 'Robo',
     colorClass: 'tile-steal',
-    description: 'Roba un regalo desbloqueado a cualquier otro jugador.'
+    description: '¡Roba un regalo desbloqueado a otro jugador!'
   },
   EVENT: {
     key: 'EVENT',
-    name: 'Evento Sorpresa',
+    name: 'Tótem Tiki',
     badge: 'Evento',
     colorClass: 'tile-event',
-    description: 'Se roba una carta aleatoria de Nochevieja.'
+    description: 'Se activa una carta sorpresa de la isla.'
   },
   MINIGAME: {
     key: 'MINIGAME',
-    name: 'Minijuego Grupal',
+    name: 'Arena Arcade',
     badge: 'Minijuego',
     colorClass: 'tile-minigame',
-    description: 'Todos compiten en el móvil. ¡Cada 3 victorias consigues un cofre o robo!'
-  },
-  FINISH: {
-    key: 'FINISH',
-    name: 'Meta: 2027',
-    badge: 'Meta 2027',
-    colorClass: 'tile-finish',
-    description: '¡Feliz 2027! Cierra la partida y gana un intercambio final libre (incluso 🔒).'
+    description: 'Todos compiten en el móvil. ¡Cada 3 victorias consigues un regalo!'
   }
 };
 
 /**
- * Recorrido de 40 casillas en zigzag (5 filas × 8 columnas).
- * Índices:
- *   Fila 0 (izq -> der):  0,  1,  2,  3,  4,  5,  6,  7
- *   Fila 1 (der -> izq): 15, 14, 13, 12, 11, 10,  9,  8
- *   Fila 2 (izq -> der): 16, 17, 18, 19, 20, 21, 22, 23
- *   Fila 3 (der -> izq): 31, 30, 29, 28, 27, 26, 25, 24
- *   Fila 4 (izq -> der): 32, 33, 34, 35, 36, 37, 38, 39
+ * Circuito circular de 32 casillas (perímetro de 11 columnas × 7 filas):
+ *   Arriba (izq -> der):    0..10  (fila 0, cols 0..10)
+ *   Derecha (arr -> aba):  11..15  (filas 1..5, col 10)
+ *   Abajo (der -> izq):    16..26  (fila 6, cols 10..0)
+ *   Izquierda (aba -> arr):27..31  (filas 5..1, col 0)
  */
 export const BOARD_TILES = [
-  { index: 0,  type: 'START',    label: 'Salida: 31 Dic', icon: '🎆' },
-  { index: 1,  type: 'NORMAL',   label: 'Último Día',     icon: '🥂' },
-  { index: 2,  type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
-  { index: 3,  type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
-  { index: 4,  type: 'EVENT',    label: 'Evento',         icon: '✨' },
-  { index: 5,  type: 'STEAL',    label: 'Robo',           icon: '🦊' },
-  { index: 6,  type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
-  { index: 7,  type: 'NORMAL',   label: 'Cotillón',       icon: '🥳' },
+  { index: 0,  type: 'START',    label: 'Puerto 2027',  icon: '⚓' },
+  { index: 1,  type: 'NORMAL',   label: 'Playa Coral',  icon: '🏝️' },
+  { index: 2,  type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 3,  type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
+  { index: 4,  type: 'STEAL',    label: 'Cala Pirata',  icon: '🏴‍☠️' },
+  { index: 5,  type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 6,  type: 'NORMAL',   label: 'Palmera Real', icon: '🌴' },
+  { index: 7,  type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
+  { index: 8,  type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 9,  type: 'STEAL',    label: 'Cala Pirata',  icon: '🏴‍☠️' },
+  { index: 10, type: 'NORMAL',   label: 'Laguna Azul',  icon: '🌊' },
 
-  { index: 8,  type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
-  { index: 9,  type: 'EVENT',    label: 'Evento',         icon: '✨' },
-  { index: 10, type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
-  { index: 11, type: 'STEAL',    label: 'Robo',           icon: '🦊' },
-  { index: 12, type: 'NORMAL',   label: 'Uvas Listas',    icon: '🍇' },
-  { index: 13, type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
-  { index: 14, type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
-  { index: 15, type: 'EVENT',    label: 'Evento',         icon: '✨' },
+  { index: 11, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
+  { index: 12, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 13, type: 'NORMAL',   label: 'Muelle Este',  icon: '🛶' },
+  { index: 14, type: 'STEAL',    label: 'Cala Pirata',  icon: '🏴‍☠️' },
+  { index: 15, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
 
-  { index: 16, type: 'STEAL',    label: 'Robo',           icon: '🦊' },
-  { index: 17, type: 'NORMAL',   label: 'Brindis',        icon: '🍾' },
-  { index: 18, type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
-  { index: 19, type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
-  { index: 20, type: 'STEAL',    label: 'Robo',           icon: '🦊' },
-  { index: 21, type: 'EVENT',    label: 'Evento',         icon: '✨' },
-  { index: 22, type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
-  { index: 23, type: 'NORMAL',   label: 'Confeti',        icon: '🎊' },
+  { index: 16, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
+  { index: 17, type: 'NORMAL',   label: 'Arrecife',     icon: '🐚' },
+  { index: 18, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 19, type: 'STEAL',    label: 'Cala Pirata',  icon: '🏴‍☠️' },
+  { index: 20, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
+  { index: 21, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 22, type: 'NORMAL',   label: 'Duna Dorada',  icon: '☀️' },
+  { index: 23, type: 'STEAL',    label: 'Cala Pirata',  icon: '🏴‍☠️' },
+  { index: 24, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 25, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
+  { index: 26, type: 'NORMAL',   label: 'Isla Coco',    icon: '🥥' },
 
-  { index: 24, type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
-  { index: 25, type: 'STEAL',    label: 'Robo',           icon: '🦊' },
-  { index: 26, type: 'EVENT',    label: 'Evento',         icon: '✨' },
-  { index: 27, type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
-  { index: 28, type: 'NORMAL',   label: 'Pista Baile',    icon: '🪩' },
-  { index: 29, type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
-  { index: 30, type: 'STEAL',    label: 'Robo',           icon: '🦊' },
-  { index: 31, type: 'EVENT',    label: 'Evento',         icon: '✨' },
-
-  { index: 32, type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
-  { index: 33, type: 'CHEST',    label: 'Cofre Dorado',   icon: '🎁' },
-  { index: 34, type: 'STEAL',    label: 'Robo',           icon: '🦊' },
-  { index: 35, type: 'EVENT',    label: 'Evento',         icon: '✨' },
-  { index: 36, type: 'MINIGAME', label: 'Minijuego',      icon: '🎮' },
-  { index: 37, type: 'STEAL',    label: 'Último Robo',    icon: '🦊' },
-  { index: 38, type: 'NORMAL',   label: 'Cuenta Atrás',   icon: '⏳' },
-  { index: 39, type: 'FINISH',   label: 'Meta: 2027',     icon: '🏆' }
+  { index: 27, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 28, type: 'STEAL',    label: 'Cala Pirata',  icon: '🏴‍☠️' },
+  { index: 29, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
+  { index: 30, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 31, type: 'STEAL',    label: 'Faro Pirata',  icon: '🏴‍☠️' }
 ];
 
 /**
@@ -158,14 +148,16 @@ export const GIFT_CATALOG = [
 ];
 
 /**
- * Cartas de Evento (Casillas Moradas).
- * Cada evento incluye un efecto ejecutable automático en el tablero.
+ * Cartas de Evento (Tótem Tiki).
+ * Cada evento incluye un efecto ejecutable automático en el circuito circular.
  * Tipos de efecto soportados:
  *   - MOVE_FORWARD (amount)
  *   - MOVE_BACKWARD (amount)
  *   - EXTRA_TURN
- *   - SWAP_POSITION_LEADER
- *   - SWAP_POSITION_LAST
+ *   - TELEPORT_NEAR_GIFT
+ *   - MOVE_GIFT_TILE
+ *   - BONUS_STAR
+ *   - SWAP_RANDOM_PLAYER
  *   - ALL_FORWARD_1
  *   - FORCE_MINIGAME
  *   - FREE_CHEST_OR_STEAL
@@ -173,10 +165,42 @@ export const GIFT_CATALOG = [
  */
 export const EVENTS = [
   {
+    id: 'ev_mapa_tesoro',
+    icon: '🗺️',
+    title: 'Mapa del Tesoro',
+    description: '¡Atajo secreto! Te teletransportas 2 casillas antes del Cofre Móvil.',
+    effectType: 'TELEPORT_NEAR_GIFT',
+    amount: 0
+  },
+  {
+    id: 'ev_brisa_tropical',
+    icon: '💨',
+    title: 'Brisa Tropical',
+    description: '¡Un golpe de viento mueve el Cofre Móvil a otra casilla al azar!',
+    effectType: 'MOVE_GIFT_TILE',
+    amount: 0
+  },
+  {
+    id: 'ev_estrella_mar',
+    icon: '⭐',
+    title: 'Estrella de Mar Dorada',
+    description: '¡Suerte isleña! Ganas +1 estrella de minijuego (con 3 consigues regalo).',
+    effectType: 'BONUS_STAR',
+    amount: 1
+  },
+  {
+    id: 'ev_cambio_hamaca',
+    icon: '🏝️',
+    title: 'Cambio de Hamaca',
+    description: '¡Al agua! Intercambias tu casilla con otro jugador elegido al azar.',
+    effectType: 'SWAP_RANDOM_PLAYER',
+    amount: 0
+  },
+  {
     id: 'ev_turbo_cava',
     icon: '🍾',
     title: 'Propulsión de Champán',
-    description: '¡Descorchas con estilo! Avanzas 3 casillas hacia 2027.',
+    description: '¡Descorchas en la playa! Avanzas 3 casillas (puedes pillar el Cofre).',
     effectType: 'MOVE_FORWARD',
     amount: 3
   },
@@ -197,26 +221,10 @@ export const EVENTS = [
     amount: 0
   },
   {
-    id: 'ev_ascensor_vip',
-    icon: '🛗',
-    title: 'Pase VIP de Año Nuevo',
-    description: 'Intercambias tu posición en el tablero con quien va en cabeza.',
-    effectType: 'SWAP_POSITION_LEADER',
-    amount: 0
-  },
-  {
-    id: 'ev_karma_festivo',
-    icon: '🔄',
-    title: 'Espíritu Solidario',
-    description: '¡Generosidad de última hora! Cambias de casilla con el último jugador.',
-    effectType: 'SWAP_POSITION_LAST',
-    amount: 0
-  },
-  {
     id: 'ev_ola_2027',
     icon: '🌊',
     title: 'Ola de Medianoche',
-    description: '¡Todo el mundo brinda y avanza 1 casilla en el tablero!',
+    description: '¡Marea festiva! Todo el mundo avanza 1 casilla por la isla.',
     effectType: 'ALL_FORWARD_1',
     amount: 1
   },
@@ -231,16 +239,16 @@ export const EVENTS = [
   {
     id: 'ev_regalo_caido',
     icon: '🎁',
-    title: 'Hallazgo bajo el Árbol',
-    description: 'Abres una caja libre de la mesa (o robas una si ya están todas abiertas).',
+    title: 'Botella con Mensaje',
+    description: '¡Premio directo! Abres una caja libre (o robas si no quedan).',
     effectType: 'FREE_CHEST_OR_STEAL',
     amount: 0
   },
   {
     id: 'ev_zapatos_baile',
     icon: '🪩',
-    title: 'Fiebre en la Pista',
-    description: '¡Temazo de Nochevieja! Avanzas 2 casillas bailando.',
+    title: 'Fiesta en el Chiringuito',
+    description: '¡Temazo retro! Avanzas 2 casillas bailando por la arena.',
     effectType: 'MOVE_FORWARD',
     amount: 2
   },
@@ -248,7 +256,7 @@ export const EVENTS = [
     id: 'ev_hielo_copa',
     icon: '🧊',
     title: 'Se acabó el hielo',
-    description: 'Vas a por más hielo a la cocina y retrocedes 3 casillas.',
+    description: 'Vuelves al puerto a por hielo y retrocedes 3 casillas.',
     effectType: 'MOVE_BACKWARD',
     amount: 3
   },
@@ -264,57 +272,41 @@ export const EVENTS = [
     id: 'ev_confeti_dorado',
     icon: '🎊',
     title: 'Lluvia de Confeti',
-    description: 'La suerte te sonríe: avanzas 4 casillas de golpe.',
+    description: 'La corriente te empuja: avanzas 4 casillas de golpe.',
     effectType: 'MOVE_FORWARD',
     amount: 4
   },
   {
-    id: 'ev_bateria_baja',
-    icon: '🪫',
-    title: 'Cargando el Móvil',
-    description: 'Buscando un enchufe libre retrocedes 1 casilla.',
+    id: 'ev_coco_loco',
+    icon: '🥥',
+    title: '¡Cocotazo!',
+    description: 'Te cae un coco de la palmera y retrocedes 1 casilla.',
     effectType: 'MOVE_BACKWARD',
     amount: 1
   },
   {
-    id: 'ev_ultimo_tren',
-    icon: '🚄',
-    title: 'Último Tren a 2027',
-    description: '¡Acelerón final! Consigues un turno extra inmediato.',
+    id: 'ev_barco_expres',
+    icon: '🛶',
+    title: 'Canoa Exprés',
+    description: '¡Rema rápido! Consigues un turno extra inmediato.',
     effectType: 'EXTRA_TURN',
     amount: 0
   },
   {
-    id: 'ev_fuegos_artificiales',
-    icon: '🎆',
-    title: 'Fuegos Artificiales',
-    description: '¡El cielo se ilumina! Avanzas 3 casillas impulsado por los cohetes.',
-    effectType: 'MOVE_FORWARD',
-    amount: 3
-  },
-  {
-    id: 'ev_selfie_grupal',
-    icon: '📸',
-    title: 'Selfie Grupal',
-    description: '¡Todos a posar para el recuerdo! Todo el mundo avanza 1 casilla.',
-    effectType: 'ALL_FORWARD_1',
+    id: 'ev_estrella_fugaz',
+    icon: '🌟',
+    title: 'Estrella Fugaz sobre el Mar',
+    description: 'Pides un deseo de 2027 y recibes +1 estrella de minijuego.',
+    effectType: 'BONUS_STAR',
     amount: 1
   },
   {
-    id: 'ev_desafio_medianoche',
-    icon: '🎯',
-    title: 'Desafío de Medianoche',
-    description: '¡Se enciende la competición! Empieza un Minijuego grupal al instante.',
-    effectType: 'FORCE_MINIGAME',
+    id: 'ev_viento_sur',
+    icon: '🧭',
+    title: 'Cambio de Rumbo',
+    description: 'El Cofre Móvil desaparece en la espuma y reaparece en otro sitio.',
+    effectType: 'MOVE_GIFT_TILE',
     amount: 0
-  },
-  {
-    id: 'ev_abrigo_perdido',
-    icon: '🧥',
-    title: '¿Dónde está mi abrigo?',
-    description: 'Vuelves al recibidor a buscar tu chaqueta. Retrocedes 2 casillas.',
-    effectType: 'MOVE_BACKWARD',
-    amount: 2
   }
 ];
 

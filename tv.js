@@ -1,11 +1,15 @@
 /**
  * ============================================================================
- * CARRERA HACIA 2027 — LÓGICA DE PANTALLA ANFITRIÓN (TV)
+ * CARRERA HACIA 2027 — ISLA PIXEL PARTY (PANTALLA ANFITRIÓN TV)
  * ============================================================================
- * Actúa como máquina de estados autoritativa bajo `/rooms/{roomCode}`.
- * Gestiona: Lobby + QR dinámico, Tablero zigzag 40 casillas (5×8), Eventos,
- * 7 Minijuegos simultáneos (3 victorias = Regalo), Robos con candado (2 robos = 🔒),
- * Meta 2027 y Controles de Emergencia del Anfitrión.
+ * Máquina de estados autoritativa bajo `/rooms/{roomCode}` estilo Mario Party:
+ *   - Tablero circular de 32 casillas (perímetro 11×7) sobre Isla Pixel Art.
+ *   - 1 sola casilla de Cofre Móvil (`giftTileIndex`) que se activa al pasar
+ *     o caer en ella y salta al azar a otra casilla del circuito.
+ *   - 7 minijuegos simultáneos (3 victorias ⭐ = Regalo).
+ *   - Al abrir la última caja libre se activa 1 ÚLTIMA RONDA DE ROBOS y
+ *     después se cierra en el Podio Final.
+ *   - Cambio de sala en caliente, expulsión de jugadores y barra de anfitrión.
  */
 
 import {
@@ -22,6 +26,12 @@ import {
   MAX_STEALS_BEFORE_LOCK
 } from './game-data.js';
 import {
+  PIXEL_SPRITES,
+  getPixelDieFace,
+  getTileSprite,
+  IslandCanvasRenderer
+} from './island-art.js';
+import {
   createRoomClient,
   isFirebaseConfigured,
   isDemoMode
@@ -30,12 +40,11 @@ import { soundEngine } from './audio.js';
 
 const TV_ROOM_STORAGE_KEY = 'carrera2027_tv_room';
 const ALLOWED_ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const BOARD_COLS = 8;
-const LAST_TILE = BOARD_TILES.length - 1;
+const BOARD_LEN = BOARD_TILES.length; // 32 casillas en bucle
 const WINS_FOR_GIFT = Number(MINIGAME_WINS_FOR_GIFT) || 3;
 
 /* ============================================================================
- * UTILIDADES
+ * UTILIDADES Y GEOMETRÍA CIRCULAR (11 × 7)
  * ============================================================================ */
 
 function escapeHtml(str) {
@@ -79,6 +88,34 @@ function getJoinUrl(code) {
     url.searchParams.set('demo', '1');
   }
   return url.toString();
+}
+
+function wrapTile(index) {
+  return ((Number(index) || 0) % BOARD_LEN + BOARD_LEN) % BOARD_LEN;
+}
+
+function getLoopGridCoords(index) {
+  const i = wrapTile(index);
+  if (i <= 10) return { row: 0, col: i };
+  if (i <= 15) return { row: i - 10, col: 10 };
+  if (i <= 26) return { row: 6, col: 10 - (i - 16) };
+  return { row: 6 - (i - 26), col: 0 };
+}
+
+function pickRandomGiftTile(prevIndex = null, avoidPos = 0) {
+  const avoid = wrapTile(avoidPos);
+  const candidates = [];
+  for (let i = 1; i < BOARD_LEN; i++) {
+    if (prevIndex !== null && i === prevIndex) continue;
+    const forwardDist = (i - avoid + BOARD_LEN) % BOARD_LEN;
+    if (forwardDist >= 8) candidates.push(i);
+  }
+  if (candidates.length === 0) {
+    for (let i = 1; i < BOARD_LEN; i++) {
+      if (i !== prevIndex) candidates.push(i);
+    }
+  }
+  return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
 function normalizeTurnOrder(rawOrder, playersMap) {
@@ -136,6 +173,7 @@ function createInitialRoomState(code, giftCount = DEFAULT_GIFT_COUNT, existingPl
       emoji: p.emoji,
       pos: 0,
       minigameWins: 0,
+      totalMinigameWins: 0,
       joinedAt: p.joinedAt || Date.now(),
       connected: p.connected !== false
     };
@@ -148,12 +186,15 @@ function createInitialRoomState(code, giftCount = DEFAULT_GIFT_COUNT, existingPl
       status: 'LOBBY',
       giftCount,
       round: 1,
+      finalRoundActive: false,
+      finalRoundTurnsLeft: 0,
       lastUpdated: Date.now()
     },
     players: cleanPlayers,
     turnOrder,
     turnIndex: 0,
     gifts: buildInitialGifts(giftCount),
+    giftTileIndex: pickRandomGiftTile(null, 0),
     dice: null,
     pendingAction: null,
     activeEvent: null,
@@ -161,7 +202,6 @@ function createInitialRoomState(code, giftCount = DEFAULT_GIFT_COUNT, existingPl
     usedEventIds: {},
     usedTriviaIds: {},
     lastMinigameId: null,
-    winnerId: null,
     inputs: null
   };
 }
@@ -170,15 +210,8 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function getGridCoords(tileIndex) {
-  const row = Math.floor(tileIndex / BOARD_COLS);
-  const colInRow = tileIndex % BOARD_COLS;
-  const col = row % 2 === 0 ? colInRow : (BOARD_COLS - 1) - colInRow;
-  return { row, col };
-}
-
 /* ============================================================================
- * CONFETI FESTIVO EN CANVAS
+ * CONFETI FESTIVO PIXEL ART
  * ============================================================================ */
 
 class ConfettiController {
@@ -198,20 +231,17 @@ class ConfettiController {
     this.canvas.height = window.innerHeight;
   }
 
-  burst(count = 110, continuous = false) {
+  burst(count = 100, continuous = false) {
     this.continuous = continuous;
-    const colors = ['#f9df8b', '#fbbf24', '#38bdf8', '#fb3b64', '#10b981', '#ffffff'];
+    const colors = ['#ffe066', '#f6bc27', '#38bdf8', '#fb3b64', '#22c55e', '#fff9ec'];
     for (let i = 0; i < count; i++) {
       this.particles.push({
         x: Math.random() * this.canvas.width,
-        y: -20 - Math.random() * 140,
-        vx: (Math.random() - 0.5) * 3.4,
-        vy: 2.2 + Math.random() * 4.2,
-        size: 5 + Math.random() * 7,
-        rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 0.16,
-        color: colors[i % colors.length],
-        alpha: 0.95
+        y: -16 - Math.random() * 140,
+        vx: (Math.random() - 0.5) * 3.2,
+        vy: 2.5 + Math.random() * 4.2,
+        size: 6 + Math.floor(Math.random() * 3) * 3,
+        color: colors[i % colors.length]
       });
     }
     if (!this.running) {
@@ -233,31 +263,27 @@ class ConfettiController {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
-    if (this.continuous && this.particles.length < 95) {
-      this.burst(15, true);
+    if (this.continuous && this.particles.length < 90) {
+      this.burst(14, true);
     }
 
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.x += p.vx;
       p.y += p.vy;
-      p.rot += p.vrot;
-      if (p.y > this.canvas.height + 30) {
+      if (p.y > this.canvas.height + 24) {
         if (this.continuous) {
-          p.y = -15;
+          p.y = -12;
           p.x = Math.random() * this.canvas.width;
         } else {
           this.particles.splice(i, 1);
           continue;
         }
       }
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
+      ctx.fillStyle = '#140e24';
+      ctx.fillRect(Math.round(p.x) + 1, Math.round(p.y) + 1, p.size, p.size);
       ctx.fillStyle = p.color;
-      ctx.globalAlpha = p.alpha;
-      ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
-      ctx.restore();
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
     }
 
     if (this.particles.length === 0 && !this.continuous) {
@@ -269,7 +295,7 @@ class ConfettiController {
 }
 
 /* ============================================================================
- * ESTADO LOCAL Y ELEMENTOS DOM DE TV
+ * ESTADO LOCAL Y REFERENCIAS DOM
  * ============================================================================ */
 
 let roomCode = resolveRoomCode();
@@ -301,8 +327,13 @@ const els = {
 
   activeTurnText: document.getElementById('active-turn-text'),
   boardWrapper: document.getElementById('board-wrapper'),
+  islandCanvas: document.getElementById('island-canvas'),
   boardSvgLines: document.getElementById('board-svg-lines'),
   boardGrid: document.getElementById('board-grid'),
+  islandCenterHud: document.getElementById('island-center-hud'),
+  islandHudTitle: document.getElementById('island-hud-title'),
+  islandHudSub: document.getElementById('island-hud-sub'),
+  islandHudStats: document.getElementById('island-hud-stats'),
   tokensLayer: document.getElementById('tokens-layer'),
   giftsSummaryCount: document.getElementById('gifts-summary-count'),
   giftsList: document.getElementById('gifts-list'),
@@ -331,6 +362,7 @@ const els = {
 };
 
 const confetti = new ConfettiController(document.getElementById('confetti-canvas'));
+const islandArt = new IslandCanvasRenderer(els.islandCanvas);
 
 let client = null;
 let unsubscribeRoom = null;
@@ -341,6 +373,7 @@ let toastTimer = null;
 let minigameTimer = null;
 let minigamePostResultTimer = null;
 let bellFlashTimer = null;
+let finishingMinigameNonce = null;
 let resetConfirmArmed = false;
 let resetConfirmTimer = null;
 let armedRemovePlayerId = null;
@@ -350,7 +383,7 @@ const processedNonces = new Set();
 let knownPlayerIds = new Set();
 
 /* ============================================================================
- * INICIALIZACIÓN DE AUDIO, QR Y TABLERO ESTÁTICO
+ * AUDIO, QR Y TABLERO CIRCULAR
  * ============================================================================ */
 
 function updateAudioButton() {
@@ -382,7 +415,7 @@ function renderQrCodes() {
     text: joinUrl,
     width: 220,
     height: 220,
-    colorDark: '#060c1d',
+    colorDark: '#140e24',
     colorLight: '#ffffff',
     correctLevel: window.QRCode.CorrectLevel.M
   });
@@ -390,18 +423,20 @@ function renderQrCodes() {
   els.cornerQrBox.innerHTML = '';
   new window.QRCode(els.cornerQrBox, {
     text: joinUrl,
-    width: 84,
-    height: 84,
-    colorDark: '#060c1d',
+    width: 80,
+    height: 80,
+    colorDark: '#140e24',
     colorLight: '#ffffff',
     correctLevel: window.QRCode.CorrectLevel.M
   });
 }
 
 function buildBoardDom() {
-  els.boardGrid.innerHTML = '';
+  // Eliminar casillas previas conservando el HUD central de la isla
+  els.boardGrid.querySelectorAll('.board-tile').forEach((node) => node.remove());
+
   BOARD_TILES.forEach((tile) => {
-    const { row, col } = getGridCoords(tile.index);
+    const { row, col } = getLoopGridCoords(tile.index);
     const typeMeta = TILE_TYPES[tile.type] || TILE_TYPES.NORMAL;
     const cell = document.createElement('div');
     cell.className = `board-tile ${typeMeta.colorClass}`;
@@ -410,11 +445,10 @@ function buildBoardDom() {
     cell.style.gridColumn = String(col + 1);
     cell.innerHTML = `
       <div class="tile-head">
-        <span class="tile-num">${tile.index === 0 ? 'SALIDA' : tile.index === LAST_TILE ? '2027' : `#${tile.index}`}</span>
-        <span class="tile-icon">${escapeHtml(tile.icon)}</span>
+        <span class="tile-num">${tile.index === 0 ? 'INICIO' : `#${tile.index}`}</span>
       </div>
+      <div class="tile-icon">${getTileSprite(tile.type)}</div>
       <div class="tile-label">${escapeHtml(tile.label)}</div>
-      <div class="tile-type-bar"></div>
     `;
     els.boardGrid.appendChild(cell);
   });
@@ -425,7 +459,7 @@ function drawBoardConnections() {
   if (!wrapperRect.width || !wrapperRect.height) return;
 
   const points = [];
-  for (let i = 0; i < BOARD_TILES.length; i++) {
+  for (let i = 0; i < BOARD_LEN; i++) {
     const el = els.boardGrid.querySelector(`[data-tile-index="${i}"]`);
     if (!el) continue;
     const r = el.getBoundingClientRect();
@@ -435,12 +469,12 @@ function drawBoardConnections() {
     });
   }
 
-  if (points.length < 2) return;
-  const d = points.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+  if (points.length < 3) return;
+  const d = `${points.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')} Z`;
   els.boardSvgLines.setAttribute('viewBox', `0 0 ${wrapperRect.width} ${wrapperRect.height}`);
   els.boardSvgLines.innerHTML = `
-    <path d="${d}" fill="none" stroke="rgba(249, 223, 139, 0.22)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="${d}" fill="none" stroke="rgba(249, 223, 139, 0.52)" stroke-width="2" stroke-dasharray="6 7" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="${d}" fill="none" stroke="rgba(20, 14, 36, 0.7)" stroke-width="10" stroke-linejoin="miter" />
+    <path d="${d}" fill="none" stroke="rgba(249, 219, 133, 0.65)" stroke-width="4" stroke-dasharray="8 8" stroke-linejoin="miter" />
   `;
 }
 
@@ -454,7 +488,27 @@ function showToast(text, tone = 'gold', durationMs = 2800) {
 }
 
 /* ============================================================================
- * RENDERIZADO DEL ESTADO EN TV
+ * HELPERS DE REGALOS
+ * ============================================================================ */
+
+function getFreeGifts(state) {
+  return Object.values(state.gifts || {}).filter((g) => !g.ownerId);
+}
+
+function getStealableGifts(state, thiefId) {
+  return Object.values(state.gifts || {}).filter(
+    (g) => g.ownerId && g.ownerId !== thiefId && !g.locked && Number(g.stealCount || 0) < MAX_STEALS_BEFORE_LOCK
+  );
+}
+
+function hasAnyStealOpportunity(state) {
+  const players = Object.keys(state.players || {});
+  if (players.length < 2) return false;
+  return players.some((pid) => getStealableGifts(state, pid).length > 0);
+}
+
+/* ============================================================================
+ * RENDERIZADO DE LOBBY, TABLERO, COFRE MÓVIL E INVENTARIO
  * ============================================================================ */
 
 function renderLobby(state) {
@@ -469,9 +523,9 @@ function renderLobby(state) {
   if (players.length === 0) {
     els.lobbyPlayersGrid.innerHTML = `
       <div class="lobby-empty">
-        <div style="font-size: 2rem;">📱 🎆</div>
+        <div style="font-size: 2rem;">📱 🏝️</div>
         <strong>Esperando al primer invitado…</strong>
-        <span>Al escanear el QR, su móvil entrará directo a la sala sin escribir el código.</span>
+        <span>Al escanear el QR, su móvil entra directo a la sala sin escribir el código.</span>
       </div>
     `;
     return;
@@ -492,32 +546,83 @@ function renderLobby(state) {
   `).join('');
 }
 
-function renderTokens(state) {
+function renderIslandHud(state) {
+  const freeCount = getFreeGifts(state).length;
+  const totalGifts = Object.keys(state.gifts || {}).length;
+  const finalRound = Boolean(state.meta?.finalRoundActive);
+  const left = Number(state.meta?.finalRoundTurnsLeft || 0);
+  const giftTile = state.giftTileIndex !== null && state.giftTileIndex !== undefined
+    ? Number(state.giftTileIndex)
+    : null;
+
+  document.body.classList.toggle('is-final-round', finalRound);
+  islandArt.setFinalRound(finalRound);
+
+  if (finalRound) {
+    els.islandHudTitle.innerHTML = `🔥 ÚLTIMA RONDA DE ROBOS`;
+    els.islandHudSub.textContent = `¡No quedan cajas libres! Última oportunidad de robar.`;
+    els.islandHudStats.innerHTML = `
+      <span class="island-stat-chip">⏳ Turnos restantes: ${left}</span>
+      <span class="island-stat-chip">${PIXEL_SPRITES.lock} 2 robos = blindado</span>
+    `;
+    return;
+  }
+
+  const tileInfo = giftTile !== null ? BOARD_TILES[wrapTile(giftTile)] : null;
+  els.islandHudTitle.innerHTML = `${PIXEL_SPRITES.chest} ISLA PIXEL 2027 ${PIXEL_SPRITES.star}`;
+  els.islandHudSub.textContent = freeCount > 0 && tileInfo
+    ? `Cofre Móvil en casilla #${tileInfo.index} (${tileInfo.label})`
+    : `¡Caza el Cofre o junta ${WINS_FOR_GIFT}⭐ en minijuegos!`;
+
+  els.islandHudStats.innerHTML = `
+    <span class="island-stat-chip">${PIXEL_SPRITES.chest} ${freeCount}/${totalGifts} libres</span>
+    <span class="island-stat-chip">${PIXEL_SPRITES.star} ${WINS_FOR_GIFT} victorias = regalo</span>
+  `;
+}
+
+function renderTokensAndGiftSpot(state) {
   const playersMap = state.players || {};
   const turnOrder = normalizeTurnOrder(state.turnOrder, playersMap);
   const turnIndex = state.turnIndex || 0;
   const activePlayerId = turnOrder[turnIndex] || null;
+  const freeCount = getFreeGifts(state).length;
+  const activeGiftTile = !state.meta?.finalRoundActive && freeCount > 0 && state.giftTileIndex !== null && state.giftTileIndex !== undefined
+    ? wrapTile(state.giftTileIndex)
+    : null;
+
+  // Actualizar estado visual de todas las casillas (resaltado activo + Cofre Móvil único)
+  els.boardGrid.querySelectorAll('.board-tile').forEach((cell) => {
+    const idx = Number(cell.dataset.tileIndex);
+    cell.classList.remove('is-highlighted', 'is-gift-spot');
+    const oldBeacon = cell.querySelector('.gift-spot-beacon');
+    if (oldBeacon) oldBeacon.remove();
+
+    if (activeGiftTile !== null && idx === activeGiftTile) {
+      cell.classList.add('is-gift-spot');
+      const beacon = document.createElement('div');
+      beacon.className = 'gift-spot-beacon';
+      beacon.innerHTML = `${PIXEL_SPRITES.chest}<span class="gift-spot-tag">REGALO</span>`;
+      cell.appendChild(beacon);
+    }
+  });
+
+  if (activePlayerId && playersMap[activePlayerId]) {
+    const activePos = wrapTile(playersMap[activePlayerId].pos || 0);
+    const activeCell = els.boardGrid.querySelector(`[data-tile-index="${activePos}"]`);
+    if (activeCell) activeCell.classList.add('is-highlighted');
+  }
+
+  // Renderizar fichas de jugadores encima
   const wrapperRect = els.boardWrapper.getBoundingClientRect();
   if (!wrapperRect.width || !wrapperRect.height) return;
 
-  // Agrupar jugadores por casilla para evitar superposición
   const byTile = new Map();
   for (const pid of turnOrder) {
     const p = playersMap[pid];
     if (!p) continue;
-    const pos = Math.max(0, Math.min(LAST_TILE, Number(p.pos || 0)));
+    const pos = wrapTile(p.pos || 0);
     if (!byTile.has(pos)) byTile.set(pos, []);
     byTile.get(pos).push(p);
-  }
-
-  // Highlight de la casilla del jugador activo
-  els.boardGrid.querySelectorAll('.board-tile').forEach((cell) => {
-    cell.classList.remove('is-highlighted');
-  });
-  if (activePlayerId && playersMap[activePlayerId]) {
-    const activePos = Math.max(0, Math.min(LAST_TILE, Number(playersMap[activePlayerId].pos || 0)));
-    const activeCell = els.boardGrid.querySelector(`[data-tile-index="${activePos}"]`);
-    if (activeCell) activeCell.classList.add('is-highlighted');
   }
 
   const existingNodes = new Map();
@@ -537,8 +642,8 @@ function renderTokens(state) {
       ? [{ dx: 0, dy: 0 }]
       : group.map((_, idx) => {
           const angle = (idx / group.length) * Math.PI * 2 - Math.PI / 2;
-          const radX = Math.min(20, r.width * 0.23);
-          const radY = Math.min(15, r.height * 0.21);
+          const radX = Math.min(18, r.width * 0.24);
+          const radY = Math.min(14, r.height * 0.22);
           return { dx: Math.cos(angle) * radX, dy: Math.sin(angle) * radY };
         });
 
@@ -560,21 +665,17 @@ function renderTokens(state) {
     });
   }
 
-  // Eliminar fichas de jugadores que ya no existan
   for (const [pid, node] of existingNodes.entries()) {
-    if (!activeIds.has(pid)) {
-      node.remove();
-    }
+    if (!activeIds.has(pid)) node.remove();
   }
 }
 
 function renderGiftsSidebar(state) {
   const playersMap = state.players || {};
-  const giftsObj = state.gifts || {};
-  const gifts = Object.values(giftsObj).sort((a, b) => Number(a.id) - Number(b.id));
+  const gifts = Object.values(state.gifts || {}).sort((a, b) => Number(a.id) - Number(b.id));
   const ownedCount = gifts.filter((g) => Boolean(g.ownerId)).length;
 
-  els.giftsSummaryCount.textContent = `${ownedCount} / ${gifts.length} abiertos`;
+  els.giftsSummaryCount.textContent = `${ownedCount} / ${gifts.length}`;
 
   els.giftsList.innerHTML = gifts.map((g) => {
     const owner = g.ownerId ? playersMap[g.ownerId] : null;
@@ -584,22 +685,18 @@ function renderGiftsSidebar(state) {
     if (owner) rowClasses.push('is-owned');
     if (locked) rowClasses.push('is-locked');
 
-    const ownerText = owner
-      ? `${escapeHtml(owner.emoji)} ${escapeHtml(owner.name)}`
-      : 'En la mesa (libre)';
-
     return `
       <div class="${rowClasses.join(' ')}">
         <div class="gift-left">
-          <span class="gift-icon">${escapeHtml(g.icon || '🎁')}</span>
+          <span class="gift-icon">${owner ? escapeHtml(g.icon || '🎁') : PIXEL_SPRITES.chest}</span>
           <div class="gift-meta">
             <div class="gift-name">${escapeHtml(g.label)}</div>
-            <div class="gift-owner">${ownerText}</div>
+            <div class="gift-owner">${owner ? `${escapeHtml(owner.emoji)} ${escapeHtml(owner.name)}` : 'Libre en la mesa'}</div>
           </div>
         </div>
         <div class="gift-right">
-          ${stealCount > 0 ? `<span class="steal-pill ${stealCount === 1 ? 'warn' : ''}">${stealCount}/2 robos</span>` : ''}
-          ${locked ? `<span class="lock-pill" title="Bloqueado permanentemente tras 2 robos">🔒</span>` : ''}
+          ${stealCount > 0 ? `<span class="steal-pill ${stealCount === 1 ? 'warn' : ''}">${stealCount}/2</span>` : ''}
+          ${locked ? `<span class="lock-pill" title="Bloqueado permanentemente">${PIXEL_SPRITES.lock}</span>` : ''}
         </div>
       </div>
     `;
@@ -616,14 +713,14 @@ function renderGiftsSidebar(state) {
       <div class="turn-chip ${idx === turnIndex ? 'is-current' : ''}">
         <span>${escapeHtml(p.emoji)}</span>
         <span>${escapeHtml(p.name)}</span>
-        <span class="turn-stars ${wins >= WINS_FOR_GIFT - 1 ? 'is-hot' : ''}" title="Victorias en minijuegos (${wins}/${WINS_FOR_GIFT} para regalo)">⭐ ${wins}/${WINS_FOR_GIFT}</span>
+        <span class="turn-stars ${wins >= WINS_FOR_GIFT - 1 ? 'is-hot' : ''}" title="Victorias minijuegos (${wins}/${WINS_FOR_GIFT})">⭐${wins}/${WINS_FOR_GIFT}</span>
         <button
-          class="chip-remove-btn ${isArmed ? 'is-armed' : ''}"
+          class="chip-remove-btn turn-remove-btn ${isArmed ? 'is-armed' : ''}"
           type="button"
           data-remove-player="${escapeHtml(p.id)}"
           title="${isArmed ? 'Confirmar eliminación' : `Retirar a ${escapeHtml(p.name)}`}"
           aria-label="Retirar a ${escapeHtml(p.name)}"
-        >${isArmed ? '¿✕?' : '✕'}</button>
+        >${isArmed ? '!' : '✕'}</button>
       </div>
     `;
   }).join('');
@@ -638,9 +735,9 @@ function renderOverlay(state) {
     els.tvOverlay.classList.remove('hidden');
     els.overlayCard.innerHTML = `
       <span class="overlay-kicker">Tirada de dado</span>
-      <h2 class="overlay-title">${roller ? `${escapeHtml(roller.emoji)} ${escapeHtml(roller.name)}` : 'Jugador'} tira el dado</h2>
-      <div id="tv-dice-cube" class="dice-cube">🎲</div>
-      <p class="overlay-desc">Calculando avance en el tablero hacia 2027…</p>
+      <h2 class="overlay-title">${roller ? `${escapeHtml(roller.emoji)} ${escapeHtml(roller.name)}` : 'Jugador'} lanza el dado</h2>
+      <div id="tv-dice-cube" class="dice-cube">${getPixelDieFace(1)}</div>
+      <p class="overlay-desc">Avanzando por la Isla Pixel Party…</p>
     `;
     return;
   }
@@ -650,12 +747,12 @@ function renderOverlay(state) {
     const player = playersMap[ev.playerId];
     els.tvOverlay.classList.remove('hidden');
     els.overlayCard.innerHTML = `
-      <span class="overlay-kicker">Carta de Evento · Casilla Morada</span>
-      <div style="font-size: 4rem; line-height: 1; margin: 8px 0;">${escapeHtml(ev.icon || '✨')}</div>
+      <span class="overlay-kicker">🗿 Tótem Tiki · Evento Sorpresa</span>
+      <div style="font-size: 3.4rem; line-height: 1; margin: 6px 0;">${escapeHtml(ev.icon || '✨')}</div>
       <h2 class="overlay-title">${escapeHtml(ev.title)}</h2>
       <p class="overlay-desc">${escapeHtml(ev.description)}</p>
       <div style="font-weight: 700; color: var(--gold-300);">
-        ${player ? `Afecta a ${escapeHtml(player.emoji)} ${escapeHtml(player.name)}` : ''}
+        ${player ? `Para ${escapeHtml(player.emoji)} ${escapeHtml(player.name)}` : ''}
       </div>
     `;
     return;
@@ -667,13 +764,25 @@ function renderOverlay(state) {
   }
 
   if (status === 'PODIUM') {
-    const winner = state.winnerId ? playersMap[state.winnerId] : null;
     const gifts = Object.values(state.gifts || {}).sort((a, b) => Number(a.id) - Number(b.id));
+    const giftCounts = {};
+    gifts.forEach((g) => {
+      if (g.ownerId) giftCounts[g.ownerId] = (giftCounts[g.ownerId] || 0) + 1;
+    });
+    const playersList = Object.values(playersMap);
+    const maxGifts = Math.max(0, ...playersList.map((p) => giftCounts[p.id] || 0));
+    const giftChamps = maxGifts > 0 ? playersList.filter((p) => (giftCounts[p.id] || 0) === maxGifts) : [];
+    const maxMgWins = Math.max(0, ...playersList.map((p) => Number(p.totalMinigameWins || 0)));
+    const mgChamps = maxMgWins > 0 ? playersList.filter((p) => Number(p.totalMinigameWins || 0) === maxMgWins) : [];
+
     els.tvOverlay.classList.remove('hidden');
     els.overlayCard.innerHTML = `
-      <span class="overlay-kicker">🎆 ¡Feliz 2027! · Fin de la Partida</span>
-      <h2 class="overlay-title">${winner ? `${escapeHtml(winner.emoji)} ${escapeHtml(winner.name)} llega a Meta 2027` : '¡Meta 2027 alcanzada!'}</h2>
-      <p class="overlay-desc">¡Así queda el reparto final de regalos de la fiesta!</p>
+      <span class="overlay-kicker">🎆 ¡FELIZ 2027! · FIN DE LA FIESTA</span>
+      <h2 class="overlay-title">🏆 Podio Final de la Isla</h2>
+      <div class="podium-awards">
+        ${giftChamps.length ? `<span class="podium-award-chip">🎁 Más regalos (${maxGifts}): ${giftChamps.map((p) => `${escapeHtml(p.emoji)} ${escapeHtml(p.name)}`).join(', ')}</span>` : ''}
+        ${mgChamps.length ? `<span class="podium-award-chip">🎮 Rey Arcade (${maxMgWins} victorias): ${mgChamps.map((p) => `${escapeHtml(p.emoji)} ${escapeHtml(p.name)}`).join(', ')}</span>` : ''}
+      </div>
       <div class="podium-grid">
         ${gifts.map((g) => {
           const owner = g.ownerId ? playersMap[g.ownerId] : null;
@@ -681,9 +790,9 @@ function renderOverlay(state) {
             <div class="podium-item">
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <strong>${escapeHtml(g.icon || '🎁')} ${escapeHtml(g.label)}</strong>
-                ${g.locked ? '<span>🔒</span>' : ''}
+                ${g.locked ? PIXEL_SPRITES.lock : ''}
               </div>
-              <div style="margin-top:6px; color: var(--gold-100); font-size: 1.02rem;">
+              <div style="margin-top:6px; color: var(--gold-100); font-size: 1.05rem;">
                 ${owner ? `${escapeHtml(owner.emoji)} <strong>${escapeHtml(owner.name)}</strong>` : '<span style="color: var(--text-soft);">Sin abrir</span>'}
               </div>
             </div>
@@ -712,12 +821,12 @@ function renderMinigameOverlay(state) {
 
   if (mg.phase === 'INTRO') {
     els.overlayCard.innerHTML = `
-      <span class="overlay-kicker">🎮 Minijuego Simultáneo</span>
-      <div style="font-size: 3.6rem; line-height: 1; margin: 6px 0;">${escapeHtml(meta.icon)}</div>
+      <span class="overlay-kicker">🎮 Arena Arcade</span>
+      <div style="font-size: 3.3rem; line-height: 1; margin: 6px 0;">${escapeHtml(meta.icon)}</div>
       <h2 class="overlay-title">${escapeHtml(meta.title)}</h2>
       <p class="overlay-desc">${escapeHtml(meta.shortRule)}</p>
-      ${mg.prompt ? `<div style="padding: 12px 16px; border-radius: 14px; background: rgba(255,255,255,0.08); font-size: 1.15rem; font-weight: 700; color: var(--gold-100); margin-bottom: 12px;">“${escapeHtml(mg.prompt)}”</div>` : ''}
-      <div style="font-size: 1.15rem; font-weight: 800; color: var(--neon-green);">¡Preparaos en vuestros móviles! Empezando…</div>
+      ${mg.prompt ? `<div class="trivia-question-box">“${escapeHtml(mg.prompt)}”</div>` : ''}
+      <div style="font-weight: 700; color: #86efac;">¡Preparaos en vuestros móviles!</div>
     `;
     return;
   }
@@ -730,7 +839,7 @@ function renderMinigameOverlay(state) {
       : '';
 
     const promptHtml = mg.id === 'GROUP_VOTE' && mg.prompt
-      ? `<div style="padding: 14px 18px; border-radius: 14px; background: rgba(255,255,255,0.08); font-size: 1.3rem; font-weight: 700; color: var(--gold-100); margin: 12px 0;">“${escapeHtml(mg.prompt)}”</div>`
+      ? `<div class="trivia-question-box">“${escapeHtml(mg.prompt)}”</div>`
       : '';
 
     const triviaHtml = mg.id === 'TRIVIA_FLASH' && mg.question
@@ -750,10 +859,8 @@ function renderMinigameOverlay(state) {
     const toastHtml = mg.id === 'TOAST_BALANCE'
       ? `
         <div class="toast-balance-stage">
-          <div style="font-weight: 800; color: var(--gold-300); font-size: 1.05rem;">🥂 ¡Clava el brindis en el centro exacto (50.0%)!</div>
-          <div class="toast-balance-track">
-            <div class="toast-balance-zone"></div>
-          </div>
+          <div style="font-weight: 700; color: var(--gold-300);">🥂 ¡Clava el brindis en el centro exacto (50.0%)!</div>
+          <div class="toast-balance-track"><div class="toast-balance-zone"></div></div>
         </div>
       `
       : '';
@@ -764,7 +871,7 @@ function renderMinigameOverlay(state) {
       const r = results[pid];
       if (mg.id === 'GRAPES_HUNT') {
         const completed = Boolean(r && r.completed);
-        const label = completed ? `🍇 12/12 ✅ ${(Number(r.elapsedMs || 0) / 1000).toFixed(2)}s` : '⏳';
+        const label = completed ? `🍇 12/12 ${(Number(r.elapsedMs || 0) / 1000).toFixed(2)}s` : '⏳';
         return `<span class="sub-chip ${completed ? 'done' : ''}">${escapeHtml(p.emoji)} ${escapeHtml(p.name)} ${label}</span>`;
       }
       if (mg.id === 'BELL_REFLEX' && r && r.disqualified) {
@@ -775,8 +882,8 @@ function renderMinigameOverlay(state) {
     }).join('');
 
     els.overlayCard.innerHTML = `
-      <span class="overlay-kicker">🎮 En juego · ${escapeHtml(meta.icon)} ${escapeHtml(meta.title)}</span>
-      <h2 class="overlay-title">${mg.id === 'TRIVIA_FLASH' ? '¡Responde rápido en tu móvil!' : '¡Jugad en vuestros móviles!'}</h2>
+      <span class="overlay-kicker">🎮 En juego · ${escapeHtml(meta.title)}</span>
+      <h2 class="overlay-title">${mg.id === 'TRIVIA_FLASH' ? '¡Responde rápido!' : '¡Jugad en los móviles!'}</h2>
       <p class="overlay-desc">${escapeHtml(meta.shortRule)}</p>
       ${promptHtml}
       ${triviaHtml}
@@ -787,14 +894,13 @@ function renderMinigameOverlay(state) {
     return;
   }
 
-  // PHASE: RESULTS
   const winner = mg.winnerId ? playersMap[mg.winnerId] : null;
   const rows = Array.isArray(mg.ranking) ? mg.ranking : [];
   const triviaRevealHtml = mg.id === 'TRIVIA_FLASH' && mg.question
     ? (() => {
         const idx = Number(mg.question.correctIndex);
         const optText = mg.question.options?.[idx] ?? '';
-        return `<div class="trivia-answer-reveal">✅ Respuesta correcta: <strong>${letters[idx] || idx + 1}) ${escapeHtml(optText)}</strong></div>`;
+        return `<div class="mg-reward-banner">✅ Respuesta correcta: <strong>${letters[idx] || idx + 1}) ${escapeHtml(optText)}</strong></div>`;
       })()
     : '';
   const rewardBannerHtml = mg.rewardBanner
@@ -803,10 +909,8 @@ function renderMinigameOverlay(state) {
 
   els.overlayCard.innerHTML = `
     <span class="overlay-kicker">🏁 Resultado · ${escapeHtml(meta.title)}</span>
-    <h2 class="overlay-title">
-      ${winner ? `🏆 ¡Gana ${escapeHtml(winner.emoji)} ${escapeHtml(winner.name)}!` : '😅 ¡Sin ganador esta ronda!'}
-    </h2>
-    <p class="overlay-desc" style="margin-bottom: 10px;">${escapeHtml(mg.summary || '')}</p>
+    <h2 class="overlay-title">${winner ? `🏆 ¡Gana ${escapeHtml(winner.emoji)} ${escapeHtml(winner.name)}!` : '😅 ¡Sin ganador!'}</h2>
+    <p class="overlay-desc" style="margin-bottom: 8px;">${escapeHtml(mg.summary || '')}</p>
     ${triviaRevealHtml}
     ${rewardBannerHtml}
     <div class="results-list">
@@ -816,7 +920,7 @@ function renderMinigameOverlay(state) {
         return `
           <div class="result-row ${r.playerId === mg.winnerId ? 'is-winner' : ''}">
             <span><strong>#${idx + 1}</strong> ${escapeHtml(p.emoji)} ${escapeHtml(p.name)}</span>
-            <span class="mono" style="color: var(--gold-300); font-weight: 700;">${escapeHtml(r.detail)}</span>
+            <span class="mono" style="font-size:0.65rem; color: var(--gold-300);">${escapeHtml(r.detail)}</span>
           </div>
         `;
       }).join('')}
@@ -831,6 +935,7 @@ function renderRoom(state) {
   const turnOrder = normalizeTurnOrder(state.turnOrder, playersMap);
   const turnIndex = state.turnIndex || 0;
   const activePlayer = turnOrder[turnIndex] ? playersMap[turnOrder[turnIndex]] : null;
+  const finalRound = Boolean(state.meta?.finalRoundActive);
 
   const isLobby = status === 'LOBBY';
   els.lobbyView.classList.toggle('hidden', !isLobby);
@@ -838,49 +943,54 @@ function renderRoom(state) {
   els.cornerQrWidget.classList.toggle('hidden', isLobby);
 
   if (isLobby) {
-    els.statusText.textContent = `Lobby abierto · Código ${roomCode}`;
+    islandArt.stop();
+    document.body.classList.remove('is-final-round');
+    els.tvOverlay.classList.add('hidden');
+    els.statusText.textContent = `Lobby abierto · Sala ${roomCode}`;
     renderLobby(state);
   } else {
+    islandArt.start();
+    islandArt.setCelebration(status === 'PODIUM');
+    renderIslandHud(state);
     requestAnimationFrame(() => {
       drawBoardConnections();
-      renderTokens(state);
+      renderTokensAndGiftSpot(state);
     });
     renderGiftsSidebar(state);
     renderOverlay(state);
 
     if (status === 'BOARD_TURN' && activePlayer) {
-      els.statusText.textContent = `Turno de ${activePlayer.emoji} ${activePlayer.name}`;
-      els.activeTurnText.textContent = `Turno de ${activePlayer.emoji} ${activePlayer.name} — ¡Tira el dado en tu móvil!`;
+      els.statusText.textContent = finalRound
+        ? `🔥 Última Ronda (${state.meta.finalRoundTurnsLeft}) · Turno de ${activePlayer.emoji} ${activePlayer.name}`
+        : `Turno de ${activePlayer.emoji} ${activePlayer.name}`;
+      els.activeTurnText.textContent = finalRound
+        ? `🔥 Última Ronda — ¡${activePlayer.emoji} ${activePlayer.name} tira para robar!`
+        : `Turno de ${activePlayer.emoji} ${activePlayer.name} — ¡Tira el dado!`;
     } else if (status === 'CHEST_SELECTION' && state.pendingAction) {
       const actor = playersMap[state.pendingAction.playerId];
-      els.statusText.textContent = `${actor ? actor.emoji + ' ' + actor.name : ''} está eligiendo un Cofre`;
-      els.activeTurnText.textContent = `${actor ? actor.emoji + ' ' + actor.name : ''} elige caja libre en su móvil 🎁`;
+      els.statusText.textContent = `🎁 ${actor ? actor.emoji + ' ' + actor.name : ''} abre Cofre`;
+      els.activeTurnText.textContent = `${actor ? actor.emoji + ' ' + actor.name : ''} elige caja libre`;
     } else if (status === 'STEAL_SELECTION' && state.pendingAction) {
       const actor = playersMap[state.pendingAction.playerId];
-      els.statusText.textContent = `🦊 ¡${actor ? actor.emoji + ' ' + actor.name : ''} va a ROBAR un regalo!`;
-      els.activeTurnText.textContent = `¡Alerta de robo! ${actor ? actor.emoji + ' ' + actor.name : ''} elige víctima en su móvil`;
-    } else if (status === 'FINAL_SWAP' && state.pendingAction) {
-      const actor = playersMap[state.pendingAction.playerId];
-      els.statusText.textContent = `🏆 ¡Meta 2027! ${actor ? actor.name : ''} hace su intercambio final`;
-      els.activeTurnText.textContent = `🏆 Intercambio final libre (incluso 🔒)`;
+      els.statusText.textContent = `🏴‍☠️ ¡${actor ? actor.emoji + ' ' + actor.name : ''} va a ROBAR!`;
+      els.activeTurnText.textContent = `¡Cala Pirata! Eligiendo objetivo…`;
     } else if (status === 'MINIGAME') {
-      els.statusText.textContent = `🎮 Minijuego simultáneo en curso`;
+      els.statusText.textContent = `🎮 Arena Arcade en curso`;
       els.activeTurnText.textContent = `¡Minijuego grupal!`;
     } else if (status === 'PODIUM') {
-      els.statusText.textContent = `🎆 ¡Feliz 2027! Partida finalizada`;
-      els.activeTurnText.textContent = `🏆 ¡Podio Final 2027!`;
+      els.statusText.textContent = `🎆 ¡Feliz 2027! Podio Final`;
+      els.activeTurnText.textContent = `🏆 ¡Partida terminada!`;
     }
   }
 
-  // Habilitar/deshabilitar botones de emergencia según estado
   els.hostStartBtn.disabled = !isLobby || Object.keys(playersMap).length === 0;
   els.hostSkipBtn.disabled = isLobby || status === 'PODIUM';
   els.hostForceMgEndBtn.disabled = status !== 'MINIGAME';
-  els.hostLaunchMgBtn.disabled = isLobby || status === 'MINIGAME' || status === 'PODIUM' || status === 'FINAL_SWAP';
+  els.hostLaunchMgBtn.disabled = isLobby || status === 'MINIGAME' || status === 'PODIUM';
 }
 
 /* ============================================================================
- * MÁQUINA DE ESTADOS AUTORITATIVA (TV)
+ * MÁQUINA DE ESTADOS MARIO PARTY (LOOP CIRCULAR + COFRE MÓVIL)
  * ============================================================================ */
 
 async function syncLateJoiners(state) {
@@ -894,7 +1004,7 @@ async function syncLateJoiners(state) {
       if (initializedRoom) {
         soundEngine.playJoin();
         const p = playersMap[pid];
-        if (p) showToast(`${p.emoji} ${p.name} se ha unido a la sala`, 'blue', 2200);
+        if (p) showToast(`${p.emoji} ${p.name} llegó a la isla`, 'blue', 2200);
       }
     }
   }
@@ -911,16 +1021,96 @@ async function syncLateJoiners(state) {
   }
 }
 
-async function advanceTurn(customNextIndex = null) {
-  if (!roomState) return;
-  const playersMap = roomState.players || {};
-  const turnOrder = normalizeTurnOrder(roomState.turnOrder, playersMap);
+async function finishGameToPodium() {
+  clearMinigameTimers();
+  soundEngine.playVictoryFanfare();
+  islandArt.setCelebration(true);
+  islandArt.triggerFireworkBurst(5);
+  confetti.burst(150, true);
+  await client.updatePath('', {
+    pendingAction: null,
+    activeEvent: null,
+    minigame: null,
+    giftTileIndex: null,
+    'meta/finalRoundActive': false,
+    'meta/finalRoundTurnsLeft': 0,
+    'meta/status': 'PODIUM',
+    'meta/lastUpdated': Date.now()
+  });
+}
+
+async function activateFinalRoundOrPodium(lastOpenerId) {
+  const latest = await client.getOnce('');
+  if (!latest) return;
+  const playersMap = latest.players || {};
+  const turnOrder = normalizeTurnOrder(latest.turnOrder, playersMap);
+
+  if (turnOrder.length < 2 || !hasAnyStealOpportunity(latest)) {
+    showToast('🎆 ¡Último regalo abierto! No hay robos posibles: ¡al Podio!', 'gold', 3200);
+    await sleep(1600);
+    await finishGameToPodium();
+    return;
+  }
+
+  const currentIdx = Number(latest.turnIndex || 0) % turnOrder.length;
+  const nextIndex = (currentIdx + 1) % turnOrder.length;
+  const totalTurns = turnOrder.length;
+
+  soundEngine.playFinalRoundAlarm();
+  islandArt.setFinalRound(true);
+  islandArt.triggerFireworkBurst(4);
+  showToast(`🔥 ¡ÚLTIMO REGALO ABIERTO! Empieza la ÚLTIMA RONDA DE ROBOS (${totalTurns} turnos)`, 'red', 4200);
+
+  await client.updatePath('', {
+    giftTileIndex: null,
+    pendingAction: null,
+    activeEvent: null,
+    minigame: null,
+    turnOrder,
+    turnIndex: nextIndex,
+    'meta/finalRoundActive': true,
+    'meta/finalRoundTurnsLeft': totalTurns,
+    'meta/status': 'BOARD_TURN',
+    'meta/lastUpdated': Date.now()
+  });
+}
+
+async function advanceTurn(customNextIndex = null, { countTowardFinalRound = true } = {}) {
+  const latest = await client.getOnce('');
+  if (!latest) return;
+  const playersMap = latest.players || {};
+  const turnOrder = normalizeTurnOrder(latest.turnOrder, playersMap);
   if (turnOrder.length === 0) return;
 
-  const currentIdx = Number(roomState.turnIndex || 0) % turnOrder.length;
-  const nextIndex = customNextIndex !== null
-    ? customNextIndex % turnOrder.length
-    : (currentIdx + 1) % turnOrder.length;
+  if (latest.meta?.finalRoundActive) {
+    if (!hasAnyStealOpportunity(latest)) {
+      await finishGameToPodium();
+      return;
+    }
+    const left = Number(latest.meta?.finalRoundTurnsLeft || 0);
+    const nextLeft = countTowardFinalRound ? left - 1 : left;
+    if (nextLeft <= 0) {
+      await finishGameToPodium();
+      return;
+    }
+    const currentIdx = Number(latest.turnIndex || 0) % turnOrder.length;
+    const nextIndex = customNextIndex !== null ? customNextIndex % turnOrder.length : (currentIdx + 1) % turnOrder.length;
+    await client.updatePath('', {
+      turnOrder,
+      turnIndex: nextIndex,
+      pendingAction: null,
+      activeEvent: null,
+      minigame: null,
+      'meta/finalRoundTurnsLeft': nextLeft,
+      'meta/status': 'BOARD_TURN',
+      'meta/lastUpdated': Date.now()
+    });
+    return;
+  }
+
+  const currentIdx = Number(latest.turnIndex || 0) % turnOrder.length;
+  const nextIndex = customNextIndex !== null ? customNextIndex % turnOrder.length : (currentIdx + 1) % turnOrder.length;
+  const round = nextIndex === 0 ? Number(latest.meta?.round || 1) + 1 : Number(latest.meta?.round || 1);
 
   await client.updatePath('', {
     turnOrder,
@@ -928,6 +1118,7 @@ async function advanceTurn(customNextIndex = null) {
     pendingAction: null,
     activeEvent: null,
     minigame: null,
+    'meta/round': round,
     'meta/status': 'BOARD_TURN',
     'meta/lastUpdated': Date.now()
   });
@@ -938,7 +1129,7 @@ async function startGame() {
   const playersMap = roomState.players || {};
   const turnOrder = normalizeTurnOrder(roomState.turnOrder, playersMap);
   if (turnOrder.length === 0) {
-    showToast('Necesitas al menos 1 jugador conectado para empezar.', 'red');
+    showToast('Necesitas al menos 1 jugador conectado para zarpar.', 'red');
     return;
   }
   const giftCount = roomState.meta?.giftCount || DEFAULT_GIFT_COUNT;
@@ -946,53 +1137,74 @@ async function startGame() {
     ? roomState.gifts
     : buildInitialGifts(giftCount);
 
+  const initialGiftTile = pickRandomGiftTile(null, 0);
   soundEngine.playCountdownTick(true);
+  islandArt.triggerFireworkBurst(3);
+
   await client.updatePath('', {
     turnOrder,
     turnIndex: 0,
     gifts,
+    giftTileIndex: initialGiftTile,
     pendingAction: null,
     activeEvent: null,
     minigame: null,
-    winnerId: null,
     inputs: null,
+    'meta/finalRoundActive': false,
+    'meta/finalRoundTurnsLeft': 0,
+    'meta/round': 1,
     'meta/status': 'BOARD_TURN',
     'meta/lastUpdated': Date.now()
   });
 }
 
-async function animateMovePlayer(playerId, fromPos, toPos) {
-  const clampedTarget = Math.max(0, Math.min(LAST_TILE, toPos));
-  const stepDir = clampedTarget >= fromPos ? 1 : -1;
-  let cur = fromPos;
-  let stepIdx = 0;
+/**
+ * Avanza paso a paso en circuito circular (% 32).
+ * Si `allowGiftPass && dir > 0` y pasa/cae sobre `giftTileIndex` con regalos libres,
+ * se detiene en el cofre y devuelve `hitGiftTile: true` y `remainingSteps`.
+ */
+async function animateMovePlayerLoop(playerId, startPos, steps, dir = 1, allowGiftPass = true) {
+  let cur = wrapTile(startPos);
+  const absSteps = Math.max(0, Math.abs(Math.round(steps)));
+  const stepSign = dir >= 0 ? 1 : -1;
 
   await client.updatePath('meta', { status: 'MOVING', lastUpdated: Date.now() });
 
-  while (cur !== clampedTarget) {
-    cur += stepDir;
-    soundEngine.playStep(stepIdx++);
+  const latest = await client.getOnce('');
+  const canHitGift = allowGiftPass && stepSign > 0 && !latest?.meta?.finalRoundActive && getFreeGifts(latest || {}).length > 0;
+  const giftTile = latest?.giftTileIndex !== null && latest?.giftTileIndex !== undefined
+    ? wrapTile(latest.giftTileIndex)
+    : null;
+
+  for (let moved = 1; moved <= absSteps; moved++) {
+    cur = wrapTile(cur + stepSign);
+    soundEngine.playStep(moved - 1);
     await client.updatePath(`players/${playerId}`, { pos: cur });
-    await sleep(270);
+    await sleep(240);
+
+    if (canHitGift && giftTile !== null && cur === giftTile) {
+      return {
+        pos: cur,
+        hitGiftTile: true,
+        remainingSteps: absSteps - moved
+      };
+    }
   }
-  return clampedTarget;
+
+  return {
+    pos: cur,
+    hitGiftTile: false,
+    remainingSteps: 0
+  };
 }
 
-function getFreeGifts(state) {
-  return Object.values(state.gifts || {}).filter((g) => !g.ownerId);
-}
-
-function getStealableGifts(state, thiefId) {
-  return Object.values(state.gifts || {}).filter(
-    (g) => g.ownerId && g.ownerId !== thiefId && !g.locked && Number(g.stealCount || 0) < MAX_STEALS_BEFORE_LOCK
-  );
-}
-
-async function startChestOrSteal(playerId, reason, fromMinigame = false) {
+async function startChestOrSteal(playerId, reason, { source = 'BONUS', remainingSteps = 0, fromMinigame = false } = {}) {
   const latest = await client.getOnce('');
   if (!latest) return;
   const free = getFreeGifts(latest);
-  if (free.length > 0) {
+  if (free.length > 0 && !latest.meta?.finalRoundActive) {
+    soundEngine.playChestOpen();
+    islandArt.triggerFireworkBurst(2);
     await client.updatePath('', {
       minigame: null,
       activeEvent: null,
@@ -1000,6 +1212,8 @@ async function startChestOrSteal(playerId, reason, fromMinigame = false) {
         type: 'CHEST',
         playerId,
         reason,
+        source,
+        remainingSteps,
         fromMinigame,
         startedAt: Date.now()
       },
@@ -1016,13 +1230,13 @@ async function startStealAction(playerId, reason, fromMinigame = false) {
   if (!latest) return;
   const stealable = getStealableGifts(latest, playerId);
   if (stealable.length === 0) {
-    showToast('No hay regalos desbloqueados disponibles para robar.', 'red', 2800);
+    showToast('No hay regalos desbloqueados disponibles para robar.', 'red', 2400);
     await client.updatePath('', {
       minigame: null,
       activeEvent: null,
       pendingAction: null
     });
-    await sleep(1600);
+    await sleep(1400);
     await advanceTurn();
     return;
   }
@@ -1041,45 +1255,6 @@ async function startStealAction(playerId, reason, fromMinigame = false) {
     'meta/status': 'STEAL_SELECTION',
     'meta/lastUpdated': Date.now()
   });
-}
-
-async function handleFinishReached(winnerId) {
-  const latest = await client.getOnce('');
-  if (!latest) return;
-  const winner = latest.players?.[winnerId];
-  soundEngine.playVictoryFanfare();
-  confetti.burst(150, true);
-  showToast(`🏆 ¡${winner ? winner.emoji + ' ' + winner.name : 'Ganador'} llega a Meta 2027!`, 'gold', 4500);
-
-  const otherOwnedGifts = Object.values(latest.gifts || {}).filter(
-    (g) => g.ownerId && g.ownerId !== winnerId
-  );
-
-  if (otherOwnedGifts.length > 0) {
-    await client.updatePath('', {
-      winnerId,
-      minigame: null,
-      activeEvent: null,
-      pendingAction: {
-        type: 'FINAL_SWAP',
-        playerId: winnerId,
-        allowLocked: true,
-        reason: '¡Meta 2027! Elige cualquier regalo de la mesa (incluso 🔒) para tu intercambio final.',
-        startedAt: Date.now()
-      },
-      'meta/status': 'FINAL_SWAP',
-      'meta/lastUpdated': Date.now()
-    });
-  } else {
-    await client.updatePath('', {
-      winnerId,
-      minigame: null,
-      activeEvent: null,
-      pendingAction: null,
-      'meta/status': 'PODIUM',
-      'meta/lastUpdated': Date.now()
-    });
-  }
 }
 
 async function handleDiceInput(rollInput) {
@@ -1103,28 +1278,32 @@ async function handleDiceInput(rollInput) {
       'meta/lastUpdated': Date.now()
     });
 
-    // Animar dado en TV
     for (let i = 0; i < 8; i++) {
       const cube = document.getElementById('tv-dice-cube');
-      if (cube) cube.textContent = String(1 + (i % 6));
+      if (cube) cube.innerHTML = getPixelDieFace(1 + (i % 6));
       soundEngine.playDiceTick();
-      await sleep(95);
+      await sleep(90);
     }
     const cube = document.getElementById('tv-dice-cube');
-    if (cube) cube.textContent = String(value);
+    if (cube) cube.innerHTML = getPixelDieFace(value);
     soundEngine.playDiceLand();
-    await sleep(650);
+    await sleep(620);
 
     const fresh = await client.getOnce('');
-    const startPos = Number(fresh?.players?.[activeId]?.pos || 0);
-    const landedPos = await animateMovePlayer(activeId, startPos, startPos + value);
+    const startPos = wrapTile(fresh?.players?.[activeId]?.pos || 0);
+    const moveRes = await animateMovePlayerLoop(activeId, startPos, value, 1, true);
 
-    if (landedPos >= LAST_TILE) {
-      await handleFinishReached(activeId);
+    if (moveRes.hitGiftTile) {
+      const p = fresh?.players?.[activeId];
+      showToast(`🎁 ¡${p ? p.emoji + ' ' + p.name : 'Jugador'} alcanzó el Cofre Móvil!`, 'gold', 2800);
+      await startChestOrSteal(activeId, '¡Has encontrado el Cofre Móvil! Elige tu caja libre.', {
+        source: 'GIFT_TILE',
+        remainingSteps: moveRes.remainingSteps
+      });
       return;
     }
 
-    const tile = BOARD_TILES[landedPos] || BOARD_TILES[0];
+    const tile = BOARD_TILES[moveRes.pos] || BOARD_TILES[0];
     await resolveLandedTile(activeId, tile);
   } finally {
     isAnimatingTurn = false;
@@ -1132,13 +1311,25 @@ async function handleDiceInput(rollInput) {
 }
 
 async function resolveLandedTile(playerId, tile) {
+  const latest = await client.getOnce('');
+  const finalRound = Boolean(latest?.meta?.finalRoundActive);
+
+  if (finalRound) {
+    if (tile.type === 'MINIGAME') {
+      await launchMinigame('RANDOM');
+      return;
+    }
+    if (tile.type === 'EVENT') {
+      await triggerRandomEvent(playerId);
+      return;
+    }
+    await startStealAction(playerId, '🔥 ¡Última Ronda! Elige un regalo desbloqueado para robar.');
+    return;
+  }
+
   switch (tile.type) {
-    case 'CHEST':
-      soundEngine.playChestOpen();
-      await startChestOrSteal(playerId, '¡Casilla Dorada! Elige una caja libre de la mesa.');
-      break;
     case 'STEAL':
-      await startStealAction(playerId, '¡Casilla Roja! Elige un regalo desbloqueado para robar.');
+      await startStealAction(playerId, '🏴‍☠️ ¡Cala Pirata! Elige un regalo desbloqueado para robar.');
       break;
     case 'EVENT':
       await triggerRandomEvent(playerId);
@@ -1147,8 +1338,8 @@ async function resolveLandedTile(playerId, tile) {
       await launchMinigame('RANDOM');
       break;
     default:
-      showToast(`${tile.icon} ${tile.label} — Turno completado`, 'blue', 1800);
-      await sleep(1100);
+      showToast(`${tile.icon} ${tile.label} — Turno completado`, 'blue', 1600);
+      await sleep(950);
       await advanceTurn();
       break;
   }
@@ -1179,7 +1370,7 @@ async function triggerRandomEvent(playerId) {
     'meta/lastUpdated': Date.now()
   });
 
-  await sleep(2600);
+  await sleep(2400);
   await applyEventEffect(picked, playerId);
 }
 
@@ -1188,27 +1379,121 @@ async function applyEventEffect(ev, playerId) {
   if (!fresh) return;
   const playersMap = fresh.players || {};
   const turnOrder = normalizeTurnOrder(fresh.turnOrder, playersMap);
-  const currentPos = Number(playersMap[playerId]?.pos || 0);
+  const currentPos = wrapTile(playersMap[playerId]?.pos || 0);
+  const finalRound = Boolean(fresh.meta?.finalRoundActive);
 
   switch (ev.effectType) {
     case 'MOVE_FORWARD': {
-      const target = await animateMovePlayer(playerId, currentPos, currentPos + (ev.amount || 2));
+      const moveRes = await animateMovePlayerLoop(playerId, currentPos, ev.amount || 2, 1, true);
       await client.updatePath('', { activeEvent: null });
-      if (target >= LAST_TILE) {
-        await handleFinishReached(playerId);
+      if (moveRes.hitGiftTile) {
+        await startChestOrSteal(playerId, '🎁 ¡Llegaste al Cofre Móvil gracias al evento!', {
+          source: 'GIFT_TILE',
+          remainingSteps: 0
+        });
+      } else if (finalRound) {
+        await startStealAction(playerId, '🔥 ¡Última Ronda! Roba un regalo tras avanzar.');
       } else {
         await advanceTurn();
       }
       break;
     }
     case 'MOVE_BACKWARD': {
-      await animateMovePlayer(playerId, currentPos, currentPos - (ev.amount || 2));
+      await animateMovePlayerLoop(playerId, currentPos, ev.amount || 2, -1, false);
       await client.updatePath('', { activeEvent: null });
+      if (finalRound) {
+        await startStealAction(playerId, '🔥 ¡Última Ronda! Aprovecha para robar.');
+      } else {
+        await advanceTurn();
+      }
+      break;
+    }
+    case 'TELEPORT_NEAR_GIFT': {
+      if (finalRound || fresh.giftTileIndex === null || fresh.giftTileIndex === undefined) {
+        await client.updatePath('', { activeEvent: null });
+        await startStealAction(playerId, '🗺️ ¡Mapa pirata! En Última Ronda te da un robo.');
+        return;
+      }
+      const targetPos = wrapTile(Number(fresh.giftTileIndex) - 2);
+      await client.updatePath('', {
+        activeEvent: null,
+        [`players/${playerId}/pos`]: targetPos
+      });
+      soundEngine.playGiftTeleport();
+      showToast(`🗺️ ¡Teletransporte 2 casillas antes del Cofre (#${targetPos})!`, 'purple', 2800);
+      await sleep(1100);
+      await advanceTurn();
+      break;
+    }
+    case 'MOVE_GIFT_TILE': {
+      if (finalRound || getFreeGifts(fresh).length === 0) {
+        await client.updatePath('', { activeEvent: null });
+        await startStealAction(playerId, '💨 ¡Brisa pirata! Roba un regalo.');
+        return;
+      }
+      const newSpot = pickRandomGiftTile(fresh.giftTileIndex, currentPos);
+      await client.updatePath('', {
+        activeEvent: null,
+        giftTileIndex: newSpot
+      });
+      soundEngine.playGiftTeleport();
+      islandArt.triggerFireworkBurst(2);
+      showToast(`💨 ¡El Cofre Móvil salta a la casilla #${newSpot}!`, 'gold', 3000);
+      await sleep(1200);
+      await advanceTurn();
+      break;
+    }
+    case 'BONUS_STAR': {
+      if (finalRound) {
+        await client.updatePath('', { activeEvent: null });
+        await startStealAction(playerId, '⭐ ¡Estrella en Última Ronda = Robo directo!');
+        return;
+      }
+      const prevWins = Number(playersMap[playerId]?.minigameWins || 0);
+      const nextWins = prevWins + (ev.amount || 1);
+      if (nextWins >= WINS_FOR_GIFT) {
+        await client.updatePath('', {
+          activeEvent: null,
+          [`players/${playerId}/minigameWins`]: 0
+        });
+        soundEngine.playVictoryFanfare();
+        confetti.burst(90, false);
+        await startChestOrSteal(playerId, `⭐ ¡Completaste ${WINS_FOR_GIFT}/3 estrellas! Elige un regalo.`, {
+          source: 'STARS'
+        });
+      } else {
+        await client.updatePath('', {
+          activeEvent: null,
+          [`players/${playerId}/minigameWins`]: nextWins
+        });
+        soundEngine.playChestOpen();
+        showToast(`⭐ ¡${playersMap[playerId]?.name || 'Jugador'} suma estrella (${nextWins}/${WINS_FOR_GIFT})!`, 'gold', 2600);
+        await sleep(1100);
+        await advanceTurn();
+      }
+      break;
+    }
+    case 'SWAP_RANDOM_PLAYER': {
+      const others = turnOrder.filter((id) => id !== playerId && playersMap[id]);
+      if (others.length > 0) {
+        const otherId = others[Math.floor(Math.random() * others.length)];
+        const otherPos = wrapTile(playersMap[otherId].pos || 0);
+        await client.updatePath('', {
+          activeEvent: null,
+          [`players/${playerId}/pos`]: otherPos,
+          [`players/${otherId}/pos`]: currentPos
+        });
+        soundEngine.playGiftTeleport();
+        showToast(`🏝️ ¡${playersMap[playerId].name} intercambia hamaca con ${playersMap[otherId].name}!`, 'purple', 2800);
+      } else {
+        await client.updatePath('', { activeEvent: null });
+      }
+      await sleep(1000);
       await advanceTurn();
       break;
     }
     case 'EXTRA_TURN': {
-      showToast(`🥂 ¡Turno extra para ${playersMap[playerId]?.name || 'jugador'}!`, 'gold', 2400);
+      showToast(`🥂 ¡Turno extra para ${playersMap[playerId]?.name || 'jugador'}!`, 'gold', 2200);
       await client.updatePath('', {
         activeEvent: null,
         'meta/status': 'BOARD_TURN',
@@ -1216,54 +1501,15 @@ async function applyEventEffect(ev, playerId) {
       });
       break;
     }
-    case 'SWAP_POSITION_LEADER': {
-      const others = turnOrder.filter((id) => id !== playerId && playersMap[id]);
-      if (others.length > 0) {
-        others.sort((a, b) => Number(playersMap[b].pos || 0) - Number(playersMap[a].pos || 0));
-        const leaderId = others[0];
-        const leaderPos = Number(playersMap[leaderId].pos || 0);
-        if (leaderPos > currentPos) {
-          await client.updatePath(`players/${playerId}`, { pos: leaderPos });
-          await client.updatePath(`players/${leaderId}`, { pos: currentPos });
-          showToast(`🛗 ${playersMap[playerId].name} intercambia puesto con ${playersMap[leaderId].name}!`, 'purple');
-        } else {
-          showToast('Ya ibas en cabeza: ¡mantienes tu posición!', 'purple');
-        }
-      }
-      await client.updatePath('', { activeEvent: null });
-      await advanceTurn();
-      break;
-    }
-    case 'SWAP_POSITION_LAST': {
-      const others = turnOrder.filter((id) => id !== playerId && playersMap[id]);
-      if (others.length > 0) {
-        others.sort((a, b) => Number(playersMap[a].pos || 0) - Number(playersMap[b].pos || 0));
-        const lastId = others[0];
-        const lastPos = Number(playersMap[lastId].pos || 0);
-        await client.updatePath(`players/${playerId}`, { pos: lastPos });
-        await client.updatePath(`players/${lastId}`, { pos: currentPos });
-        showToast(`🔄 ${playersMap[playerId].name} cambia posición con ${playersMap[lastId].name}!`, 'purple');
-      }
-      await client.updatePath('', { activeEvent: null });
-      await advanceTurn();
-      break;
-    }
     case 'ALL_FORWARD_1': {
-      let winnerCandidate = null;
+      const patch = { activeEvent: null };
       for (const pid of turnOrder) {
-        const nextPos = Math.min(LAST_TILE, Number(playersMap[pid]?.pos || 0) + 1);
-        await client.updatePath(`players/${pid}`, { pos: nextPos });
-        if (nextPos >= LAST_TILE && !winnerCandidate) {
-          winnerCandidate = pid;
-        }
+        patch[`players/${pid}/pos`] = wrapTile(Number(playersMap[pid]?.pos || 0) + 1);
       }
-      soundEngine.playStep(2);
-      await client.updatePath('', { activeEvent: null });
-      if (winnerCandidate) {
-        await handleFinishReached(winnerCandidate);
-      } else {
-        await advanceTurn();
-      }
+      soundEngine.playStep(3);
+      await client.updatePath('', patch);
+      await sleep(900);
+      await advanceTurn();
       break;
     }
     case 'FORCE_MINIGAME': {
@@ -1273,7 +1519,7 @@ async function applyEventEffect(ev, playerId) {
     }
     case 'FREE_CHEST_OR_STEAL': {
       await client.updatePath('', { activeEvent: null });
-      await startChestOrSteal(playerId, '✨ ¡Evento Regalo! Elige caja o roba.');
+      await startChestOrSteal(playerId, '🎁 ¡Botella con Mensaje! Elige caja o roba.', { source: 'EVENT' });
       break;
     }
     case 'GIFT_ROTATION_RIGHT': {
@@ -1285,15 +1531,18 @@ async function applyEventEffect(ev, playerId) {
         ownerCycle.forEach((oid, idx) => {
           nextOwnerOf[oid] = ownerCycle[(idx + 1) % ownerCycle.length];
         });
+        const patch = { activeEvent: null };
         for (const g of unlockedOwned) {
-          await client.updatePath(`gifts/${g.id}`, { ownerId: nextOwnerOf[g.ownerId] });
+          patch[`gifts/${g.id}/ownerId`] = nextOwnerOf[g.ownerId];
         }
         soundEngine.playStealAlarm();
-        showToast('🌀 ¡Los regalos desbloqueados han rotado un puesto!', 'purple', 3000);
+        await client.updatePath('', patch);
+        showToast('🌀 ¡Torbellino! Los regalos desbloqueados rotaron una posición.', 'purple', 3000);
       } else {
-        showToast('No había suficientes regalos desbloqueados para rotar.', 'purple', 2200);
+        await client.updatePath('', { activeEvent: null });
+        showToast('No había suficientes regalos desbloqueados para rotar.', 'purple', 2000);
       }
-      await client.updatePath('', { activeEvent: null });
+      await sleep(1100);
       await advanceTurn();
       break;
     }
@@ -1305,12 +1554,12 @@ async function applyEventEffect(ev, playerId) {
 }
 
 /* ============================================================================
- * SELECCIÓN DE COFRE, ROBO E INTERCAMBIO FINAL 2027
+ * SELECCIÓN DE COFRE MÓVIL Y ROBO
  * ============================================================================ */
 
 async function handleChestChoice(input) {
   if (!input || !input.nonce || processedNonces.has(input.nonce)) return;
-  if (!roomState || roomState.meta?.status !== 'CHEST_SELECTION') return;
+  if (!roomState || roomState.meta?.status !== 'CHEST_SELECTION' || isAnimatingTurn) return;
   const pending = roomState.pendingAction;
   if (!pending || pending.type !== 'CHEST' || pending.playerId !== input.playerId) return;
 
@@ -1318,18 +1567,55 @@ async function handleChestChoice(input) {
   if (!gift || gift.ownerId) return;
 
   processedNonces.add(input.nonce);
-  soundEngine.playChestOpen();
-  const player = roomState.players?.[input.playerId];
-  showToast(`🎁 ${player ? player.emoji + ' ' + player.name : ''} abre ${gift.label}!`, 'gold', 3000);
+  isAnimatingTurn = true;
 
-  await client.updatePath('', {
-    'inputs/chestChoice': null,
-    [`gifts/${gift.id}/ownerId`]: input.playerId,
-    [`gifts/${gift.id}/stealCount`]: 0,
-    [`gifts/${gift.id}/locked`]: false
-  });
-  await sleep(900);
-  await advanceTurn();
+  try {
+    soundEngine.playChestOpen();
+    islandArt.triggerFireworkBurst(3);
+    const player = roomState.players?.[input.playerId];
+    showToast(`🎁 ¡${player ? player.emoji + ' ' + player.name : ''} abre ${gift.label}!`, 'gold', 3000);
+
+    await client.updatePath('', {
+      'inputs/chestChoice': null,
+      [`gifts/${gift.id}/ownerId`]: input.playerId,
+      [`gifts/${gift.id}/stealCount`]: 0,
+      [`gifts/${gift.id}/locked`]: false
+    });
+
+    await sleep(750);
+
+    const fresh = await client.getOnce('');
+    const remainingFree = getFreeGifts(fresh || {});
+
+    // Si se abrió la ÚLTIMA caja libre → activar ÚLTIMA RONDA DE ROBOS (o Podio)
+    if (remainingFree.length === 0) {
+      await activateFinalRoundOrPodium(input.playerId);
+      return;
+    }
+
+    const curPos = wrapTile(fresh?.players?.[input.playerId]?.pos || 0);
+    // Si vino de la casilla Cofre Móvil, salta al azar a otro punto del circuito
+    if (pending.source === 'GIFT_TILE') {
+      const nextSpot = pickRandomGiftTile(fresh?.giftTileIndex, curPos);
+      await client.updatePath('', { giftTileIndex: nextSpot });
+      soundEngine.playGiftTeleport();
+      showToast(`✨ ¡El Cofre Móvil salta a la casilla #${nextSpot}!`, 'gold', 2800);
+      await sleep(750);
+    }
+
+    // Continuar los pasos restantes si pasó por encima del Cofre Móvil
+    const remSteps = Number(pending.remainingSteps || 0);
+    if (remSteps > 0 && pending.source === 'GIFT_TILE') {
+      await client.updatePath('', { pendingAction: null });
+      const cont = await animateMovePlayerLoop(input.playerId, curPos, remSteps, 1, false);
+      const tile = BOARD_TILES[cont.pos] || BOARD_TILES[0];
+      await resolveLandedTile(input.playerId, tile);
+    } else {
+      await advanceTurn();
+    }
+  } finally {
+    isAnimatingTurn = false;
+  }
 }
 
 async function handleStealChoice(input) {
@@ -1349,15 +1635,15 @@ async function handleStealChoice(input) {
 
   soundEngine.playStealAlarm();
   if (nowLocked) {
-    setTimeout(() => soundEngine.playLockClick(), 280);
+    setTimeout(() => soundEngine.playLockClick(), 260);
   }
 
   showToast(
     nowLocked
       ? `🔒 ¡${thief?.name || ''} roba ${gift.label} a ${victim?.name || ''} y queda BLOQUEADO!`
-      : `🦊 ¡${thief?.name || ''} roba ${gift.label} a ${victim?.name || ''}! (${newCount}/2)`,
+      : `🏴‍☠️ ¡${thief?.name || ''} roba ${gift.label} a ${victim?.name || ''}! (${newCount}/2)`,
     'red',
-    3500
+    3400
   );
 
   await client.updatePath('', {
@@ -1366,50 +1652,12 @@ async function handleStealChoice(input) {
     [`gifts/${gift.id}/stealCount`]: newCount,
     [`gifts/${gift.id}/locked`]: nowLocked
   });
-  await sleep(1100);
+  await sleep(1050);
   await advanceTurn();
 }
 
-async function handleFinalSwapChoice(input) {
-  if (!input || !input.nonce || processedNonces.has(input.nonce)) return;
-  if (!roomState || roomState.meta?.status !== 'FINAL_SWAP') return;
-  const pending = roomState.pendingAction;
-  if (!pending || pending.type !== 'FINAL_SWAP' || pending.playerId !== input.playerId) return;
-
-  processedNonces.add(input.nonce);
-
-  if (input.mode === 'SWAP' && input.targetGiftId) {
-    const targetGift = roomState.gifts?.[String(input.targetGiftId)];
-    if (targetGift && targetGift.ownerId && targetGift.ownerId !== input.playerId) {
-      const previousOwner = targetGift.ownerId;
-      const patch = {
-        'inputs/finalSwapChoice': null,
-        [`gifts/${targetGift.id}/ownerId`]: input.playerId
-      };
-      if (input.giveGiftId) {
-        const giveGift = roomState.gifts?.[String(input.giveGiftId)];
-        if (giveGift && giveGift.ownerId === input.playerId) {
-          patch[`gifts/${giveGift.id}/ownerId`] = previousOwner;
-        }
-      }
-      soundEngine.playChestOpen();
-      await client.updatePath('', patch);
-    }
-  } else {
-    await client.updatePath('inputs', { finalSwapChoice: null });
-  }
-
-  soundEngine.playVictoryFanfare();
-  confetti.burst(160, true);
-  await client.updatePath('', {
-    pendingAction: null,
-    'meta/status': 'PODIUM',
-    'meta/lastUpdated': Date.now()
-  });
-}
-
 /* ============================================================================
- * MINIJUEGOS SIMULTÁNEOS
+ * 7 MINIJUEGOS SIMULTÁNEOS (3 VICTORIAS ⭐ = REGALO)
  * ============================================================================ */
 
 function clearMinigameTimers() {
@@ -1455,21 +1703,21 @@ async function launchMinigame(requestedType = 'RANDOM') {
   let question = null;
   let nextUsedTrivia = null;
   if (chosen === 'TRIVIA_FLASH' && Array.isArray(TRIVIA_QUESTIONS) && TRIVIA_QUESTIONS.length > 0) {
-    const used = roomState.usedTriviaIds || {};
-    let pool = TRIVIA_QUESTIONS.filter((q) => q && !used[q.id]);
-    let resetUsed = false;
+    const usedTrivia = roomState.usedTriviaIds || {};
+    let pool = TRIVIA_QUESTIONS.filter((q) => !usedTrivia[q.id]);
+    let resetTrivia = false;
     if (pool.length === 0) {
       pool = [...TRIVIA_QUESTIONS];
-      resetUsed = true;
+      resetTrivia = true;
     }
-    const picked = pool[Math.floor(Math.random() * pool.length)];
+    const pickedQ = pool[Math.floor(Math.random() * pool.length)];
     question = {
-      id: picked.id,
-      prompt: picked.prompt,
-      options: Array.isArray(picked.options) ? [...picked.options] : [],
-      correctIndex: Number(picked.correctIndex)
+      id: pickedQ.id,
+      prompt: pickedQ.prompt,
+      options: [...pickedQ.options],
+      correctIndex: pickedQ.correctIndex
     };
-    nextUsedTrivia = resetUsed ? { [picked.id]: true } : { ...used, [picked.id]: true };
+    nextUsedTrivia = resetTrivia ? { [pickedQ.id]: true } : { ...usedTrivia, [pickedQ.id]: true };
   }
 
   const mgPayload = {
@@ -1486,11 +1734,12 @@ async function launchMinigame(requestedType = 'RANDOM') {
     ranking: null,
     summary: '',
     rewardBanner: '',
-    earnedGift: false
+    earnedGift: false,
+    winnerWinsAfter: 0
   };
 
   soundEngine.playCountdownTick(false);
-  const patch = {
+  const startPatch = {
     lastMinigameId: chosen,
     activeEvent: null,
     pendingAction: null,
@@ -1498,19 +1747,13 @@ async function launchMinigame(requestedType = 'RANDOM') {
     'meta/status': 'MINIGAME',
     'meta/lastUpdated': Date.now()
   };
-  if (nextUsedTrivia) {
-    patch.usedTriviaIds = nextUsedTrivia;
-  }
-  await client.updatePath('', patch);
+  if (nextUsedTrivia) startPatch.usedTriviaIds = nextUsedTrivia;
+  await client.updatePath('', startPatch);
 
-  // Pasar de INTRO a PLAYING tras 2.8s
   minigameTimer = setTimeout(async () => {
     if (!roomState || roomState.meta?.status !== 'MINIGAME' || roomState.minigame?.nonce !== nonce) return;
     soundEngine.playCountdownTick(true);
-    await client.updatePath('minigame', {
-      phase: 'PLAYING',
-      playingAt: Date.now()
-    });
+    await client.updatePath('minigame', { phase: 'PLAYING', playingAt: Date.now() });
 
     if (chosen === 'BELL_REFLEX') {
       bellFlashTimer = setTimeout(async () => {
@@ -1521,13 +1764,9 @@ async function launchMinigame(requestedType = 'RANDOM') {
     }
 
     const maxMs = MINIGAME_META[chosen]?.timeoutMs || 15000;
-    minigameTimer = setTimeout(() => {
-      finishMinigame(nonce, true);
-    }, maxMs);
-  }, 2800);
+    minigameTimer = setTimeout(() => finishMinigame(nonce, true), maxMs);
+  }, 2600);
 }
-
-let finishingMinigameNonce = null;
 
 async function finishMinigame(expectedNonce = null, forced = false) {
   const activeNonce = expectedNonce || roomState?.minigame?.nonce || null;
@@ -1535,249 +1774,246 @@ async function finishMinigame(expectedNonce = null, forced = false) {
   if (activeNonce) finishingMinigameNonce = activeNonce;
 
   try {
-  const latest = await client.getOnce('');
-  if (!latest || latest.meta?.status !== 'MINIGAME' || !latest.minigame) return;
-  const mg = latest.minigame;
-  if (expectedNonce && mg.nonce !== expectedNonce) return;
-  if (mg.phase === 'RESULTS') return;
+    const latest = await client.getOnce('');
+    if (!latest || latest.meta?.status !== 'MINIGAME' || !latest.minigame) return;
+    const mg = latest.minigame;
+    if (expectedNonce && mg.nonce !== expectedNonce) return;
+    if (mg.phase === 'RESULTS') return;
 
-  clearMinigameTimers();
+    clearMinigameTimers();
 
-  const playersMap = latest.players || {};
-  const turnOrder = normalizeTurnOrder(latest.turnOrder, playersMap);
-  const results = mg.results || {};
-  let winnerId = null;
-  let ranking = [];
-  let summary = '';
+    const playersMap = latest.players || {};
+    const turnOrder = normalizeTurnOrder(latest.turnOrder, playersMap);
+    const results = mg.results || {};
+    const finalRound = Boolean(latest.meta?.finalRoundActive);
+    let winnerId = null;
+    let ranking = [];
+    let summary = '';
 
-  if (mg.id === 'BLIND_TIMER') {
-    const list = turnOrder.map((pid) => {
-      const r = results[pid];
-      if (!r || typeof r.diffMs !== 'number') {
-        return { playerId: pid, diffMs: Infinity, submittedAt: Infinity, detail: 'Sin tiempo' };
+    if (mg.id === 'BLIND_TIMER') {
+      const list = turnOrder.map((pid) => {
+        const r = results[pid];
+        if (!r || typeof r.diffMs !== 'number') {
+          return { playerId: pid, diffMs: Infinity, submittedAt: Infinity, detail: 'Sin tiempo' };
+        }
+        return {
+          playerId: pid,
+          diffMs: r.diffMs,
+          submittedAt: r.submittedAt || 0,
+          detail: `${(r.elapsedMs / 1000).toFixed(3)}s (Δ ${(r.diffMs / 1000).toFixed(3)}s)`
+        };
+      }).sort((a, b) => a.diffMs - b.diffMs || a.submittedAt - b.submittedAt);
+      ranking = list;
+      if (list[0] && Number.isFinite(list[0].diffMs)) {
+        winnerId = list[0].playerId;
+        summary = `Objetivo 7.000s. ¡Precisión ganadora ${list[0].detail}!`;
+      } else {
+        summary = 'Nadie detuvo el cronómetro a tiempo.';
       }
-      return {
-        playerId: pid,
-        diffMs: r.diffMs,
-        submittedAt: r.submittedAt || 0,
-        detail: `${(r.elapsedMs / 1000).toFixed(3)}s (Δ ${(r.diffMs / 1000).toFixed(3)}s)`
-      };
-    }).sort((a, b) => a.diffMs - b.diffMs || a.submittedAt - b.submittedAt);
-
-    ranking = list;
-    if (list[0] && Number.isFinite(list[0].diffMs)) {
-      winnerId = list[0].playerId;
-      summary = `Objetivo exacto: 7.000s. ¡Precisión ganadora ${list[0].detail}!`;
-    } else {
-      summary = 'Nadie detuvo el cronómetro a tiempo.';
-    }
-  } else if (mg.id === 'CAVA_TAP') {
-    const list = turnOrder.map((pid) => {
-      const r = results[pid];
-      const taps = r && typeof r.taps === 'number' ? r.taps : -1;
-      return {
-        playerId: pid,
-        taps,
-        submittedAt: r?.submittedAt || Infinity,
-        detail: taps >= 0 ? `${taps} toques 🍾` : 'Sin respuesta'
-      };
-    }).sort((a, b) => b.taps - a.taps || a.submittedAt - b.submittedAt);
-
-    ranking = list;
-    if (list[0] && list[0].taps >= 0) {
-      winnerId = list[0].playerId;
-      summary = `¡El corcho saltó con ${list[0].taps} toques en 8 segundos!`;
-    } else {
-      summary = 'Nadie agitó la botella.';
-    }
-  } else if (mg.id === 'BELL_REFLEX') {
-    const list = turnOrder.map((pid) => {
-      const r = results[pid];
-      if (!r) {
-        return { playerId: pid, valid: false, reactionMs: Infinity, detail: 'Sin pulsar' };
+    } else if (mg.id === 'CAVA_TAP') {
+      const list = turnOrder.map((pid) => {
+        const r = results[pid];
+        const taps = r && typeof r.taps === 'number' ? r.taps : -1;
+        return {
+          playerId: pid,
+          taps,
+          submittedAt: r?.submittedAt || Infinity,
+          detail: taps >= 0 ? `${taps} toques` : 'Sin respuesta'
+        };
+      }).sort((a, b) => b.taps - a.taps || a.submittedAt - b.submittedAt);
+      ranking = list;
+      if (list[0] && list[0].taps >= 0) {
+        winnerId = list[0].playerId;
+        summary = `¡Corcho fuera con ${list[0].taps} toques en 8s!`;
+      } else {
+        summary = 'Nadie agitó la botella.';
       }
-      if (r.disqualified) {
-        return { playerId: pid, valid: false, reactionMs: Infinity, detail: '❌ Se adelantó (Cuartos)' };
+    } else if (mg.id === 'BELL_REFLEX') {
+      const list = turnOrder.map((pid) => {
+        const r = results[pid];
+        if (!r) return { playerId: pid, valid: false, reactionMs: Infinity, detail: 'Sin pulsar' };
+        if (r.disqualified) return { playerId: pid, valid: false, reactionMs: Infinity, detail: '❌ Se adelantó' };
+        return {
+          playerId: pid,
+          valid: true,
+          reactionMs: Number(r.reactionMs || 0),
+          detail: `${Number(r.reactionMs || 0)} ms`
+        };
+      }).sort((a, b) => (a.valid !== b.valid ? (a.valid ? -1 : 1) : a.reactionMs - b.reactionMs));
+      ranking = list;
+      if (list[0] && list[0].valid) {
+        winnerId = list[0].playerId;
+        summary = `¡Reflejo relámpago de ${list[0].reactionMs} ms!`;
+      } else {
+        summary = '¡Todos se adelantaron o no pulsaron a tiempo!';
       }
-      return {
-        playerId: pid,
-        valid: true,
-        reactionMs: Number(r.reactionMs || 0),
-        detail: `${Number(r.reactionMs || 0)} ms ⚡`
-      };
-    }).sort((a, b) => {
-      if (a.valid !== b.valid) return a.valid ? -1 : 1;
-      return a.reactionMs - b.reactionMs;
-    });
-
-    ranking = list;
-    if (list[0] && list[0].valid) {
-      winnerId = list[0].playerId;
-      summary = `¡Reflejo relámpago de ${list[0].reactionMs} ms en la Campanada!`;
-    } else {
-      summary = '¡Todos se adelantaron o no pulsaron a tiempo!';
-    }
-  } else if (mg.id === 'GROUP_VOTE') {
-    const counts = {};
-    for (const pid of turnOrder) counts[pid] = 0;
-    for (const r of Object.values(results)) {
-      if (r && r.targetId && counts[r.targetId] !== undefined) {
-        counts[r.targetId] += 1;
+    } else if (mg.id === 'GROUP_VOTE') {
+      const counts = {};
+      for (const pid of turnOrder) counts[pid] = 0;
+      for (const r of Object.values(results)) {
+        if (r && r.targetId && counts[r.targetId] !== undefined) counts[r.targetId] += 1;
+      }
+      const list = turnOrder
+        .map((pid) => ({ playerId: pid, votes: counts[pid] || 0, detail: `${counts[pid] || 0} voto${counts[pid] === 1 ? '' : 's'}` }))
+        .sort((a, b) => b.votes - a.votes);
+      ranking = list;
+      if (list[0] && list[0].votes > 0) {
+        const topVotes = list[0].votes;
+        const tied = list.filter((item) => item.votes === topVotes);
+        winnerId = tied[Math.floor(Math.random() * tied.length)].playerId;
+        summary = tied.length > 1 ? `Empate a ${topVotes} votos — ¡sorteo festivo!` : `¡Ganador con ${topVotes} votos!`;
+      } else {
+        summary = forced ? 'Votación cerrada sin votos.' : 'No se registraron votos.';
+      }
+    } else if (mg.id === 'GRAPES_HUNT') {
+      const list = turnOrder.map((pid) => {
+        const r = results[pid];
+        if (!r || !r.completed || typeof r.elapsedMs !== 'number') {
+          return { playerId: pid, completed: false, elapsedMs: Infinity, submittedAt: Infinity, detail: 'Incompleto' };
+        }
+        return {
+          playerId: pid,
+          completed: true,
+          elapsedMs: Number(r.elapsedMs),
+          submittedAt: r.submittedAt || 0,
+          detail: `${(Number(r.elapsedMs) / 1000).toFixed(2)}s`
+        };
+      }).sort((a, b) => (a.completed !== b.completed ? (a.completed ? -1 : 1) : a.elapsedMs - b.elapsedMs || a.submittedAt - b.submittedAt));
+      ranking = list;
+      if (list[0] && list[0].completed) {
+        winnerId = list[0].playerId;
+        summary = `¡Completó las 12 uvas en ${(list[0].elapsedMs / 1000).toFixed(2)}s!`;
+      } else {
+        summary = 'Nadie completó las 12 uvas.';
+      }
+    } else if (mg.id === 'TRIVIA_FLASH') {
+      const list = turnOrder.map((pid) => {
+        const r = results[pid];
+        if (!r || typeof r.answerIndex !== 'number') {
+          return { playerId: pid, correct: false, reactionMs: Infinity, submittedAt: Infinity, detail: 'Sin respuesta' };
+        }
+        const ms = Number(r.reactionMs || 0);
+        const ok = Boolean(r.correct);
+        return {
+          playerId: pid,
+          correct: ok,
+          reactionMs: ms,
+          submittedAt: r.submittedAt || 0,
+          detail: ok ? `✅ ${ms} ms` : `❌ ${ms} ms`
+        };
+      }).sort((a, b) => (a.correct !== b.correct ? (a.correct ? -1 : 1) : a.reactionMs - b.reactionMs || a.submittedAt - b.submittedAt));
+      ranking = list;
+      if (list[0] && list[0].correct) {
+        winnerId = list[0].playerId;
+        summary = `¡Acierto más rápido en ${list[0].reactionMs} ms!`;
+      } else {
+        summary = '¡Nadie acertó la pregunta!';
+      }
+    } else if (mg.id === 'TOAST_BALANCE') {
+      const list = turnOrder.map((pid) => {
+        const r = results[pid];
+        if (!r || (typeof r.errorPct !== 'number' && typeof r.positionPct !== 'number')) {
+          return { playerId: pid, errorPct: Infinity, positionPct: 0, submittedAt: Infinity, detail: 'Sin brindar' };
+        }
+        const pos = Number(r.positionPct ?? 50);
+        const err = typeof r.errorPct === 'number' ? Number(r.errorPct) : Number(Math.abs(pos - 50).toFixed(2));
+        return {
+          playerId: pid,
+          errorPct: err,
+          positionPct: pos,
+          submittedAt: r.submittedAt || 0,
+          detail: `${pos.toFixed(1)}% (Δ${err.toFixed(1)}%)`
+        };
+      }).sort((a, b) => a.errorPct - b.errorPct || a.submittedAt - b.submittedAt);
+      ranking = list;
+      if (list[0] && Number.isFinite(list[0].errorPct)) {
+        winnerId = list[0].playerId;
+        summary = `¡Brindis en ${list[0].positionPct.toFixed(1)}% (Δ ${list[0].errorPct.toFixed(2)}%)!`;
+      } else {
+        summary = 'Nadie brindó a tiempo.';
       }
     }
-    const list = turnOrder
-      .map((pid) => ({
-        playerId: pid,
-        votes: counts[pid] || 0,
-        detail: `${counts[pid] || 0} ${counts[pid] === 1 ? 'voto' : 'votos'}`
-      }))
-      .sort((a, b) => b.votes - a.votes);
 
-    ranking = list;
-    if (list[0] && list[0].votes > 0) {
-      const topVotes = list[0].votes;
-      const tied = list.filter((item) => item.votes === topVotes);
-      const chosen = tied[Math.floor(Math.random() * tied.length)];
-      winnerId = chosen.playerId;
-      summary = tied.length > 1
-        ? `Empate a ${topVotes} votos — ¡desempate por sorteo festivo!`
-        : `¡Mayoría absoluta con ${topVotes} votos!`;
-    } else {
-      summary = forced ? 'Votación cerrada por el anfitrión sin votos.' : 'No se registraron votos.';
-    }
-  } else if (mg.id === 'GRAPES_HUNT') {
-    const list = turnOrder.map((pid) => {
-      const r = results[pid];
-      if (!r || !r.completed || typeof r.elapsedMs !== 'number') {
-        return { playerId: pid, completed: false, elapsedMs: Infinity, submittedAt: Infinity, detail: 'Incompleto' };
+    let earnedGift = false;
+    let rewardBanner = '';
+    let nextWins = 0;
+    let storedWins = 0;
+
+    if (winnerId && playersMap[winnerId]) {
+      const prevTotal = Number(playersMap[winnerId].totalMinigameWins || 0);
+      const totalWins = prevTotal + 1;
+
+      if (finalRound) {
+        earnedGift = true;
+        rewardBanner = '🔥 ¡Victoria en Última Ronda! Ganas un ROBO inmediato.';
+        soundEngine.playStealAlarm();
+      } else {
+        const prevWins = Number(playersMap[winnerId].minigameWins || 0);
+        nextWins = prevWins + 1;
+        earnedGift = nextWins >= WINS_FOR_GIFT;
+        storedWins = earnedGift ? 0 : nextWins;
+        if (earnedGift) {
+          rewardBanner = `🏆 ¡${WINS_FOR_GIFT}ª victoria en minijuegos! ¡Ganas un REGALO!`;
+          soundEngine.playVictoryFanfare();
+          confetti.burst(110, false);
+          islandArt.triggerFireworkBurst(3);
+        } else {
+          rewardBanner = `⭐ ¡Victoria ${nextWins}/${WINS_FOR_GIFT}! Con ${WINS_FOR_GIFT} ganas un regalo.`;
+          soundEngine.playChestOpen();
+        }
       }
-      return {
-        playerId: pid,
-        completed: true,
-        elapsedMs: Number(r.elapsedMs),
-        submittedAt: r.submittedAt || 0,
-        detail: `${(Number(r.elapsedMs) / 1000).toFixed(2)}s 🍇`
-      };
-    }).sort((a, b) => {
-      if (a.completed !== b.completed) return a.completed ? -1 : 1;
-      return a.elapsedMs - b.elapsedMs || a.submittedAt - b.submittedAt;
-    });
 
-    ranking = list;
-    if (list[0] && list[0].completed) {
-      winnerId = list[0].playerId;
-      summary = `¡Completó las 12 uvas en ${(list[0].elapsedMs / 1000).toFixed(2)}s!`;
+      const safeRanking = ranking.map((item) => ({
+        playerId: String(item.playerId || ''),
+        detail: String(item.detail ?? '')
+      }));
+
+      await client.updatePath('', {
+        'minigame/phase': 'RESULTS',
+        'minigame/winnerId': winnerId,
+        'minigame/ranking': safeRanking,
+        'minigame/summary': summary,
+        'minigame/rewardBanner': rewardBanner,
+        'minigame/earnedGift': earnedGift,
+        'minigame/winnerWinsAfter': nextWins,
+        [`players/${winnerId}/minigameWins`]: finalRound ? Number(playersMap[winnerId].minigameWins || 0) : storedWins,
+        [`players/${winnerId}/totalMinigameWins`]: totalWins
+      });
     } else {
-      summary = 'Nadie completó las 12 uvas a tiempo.';
+      soundEngine.playBuzzer();
+      const safeRanking = ranking.map((item) => ({
+        playerId: String(item.playerId || ''),
+        detail: String(item.detail ?? '')
+      }));
+      await client.updatePath('', {
+        'minigame/phase': 'RESULTS',
+        'minigame/winnerId': null,
+        'minigame/ranking': safeRanking,
+        'minigame/summary': summary,
+        'minigame/rewardBanner': '',
+        'minigame/earnedGift': false,
+        'minigame/winnerWinsAfter': 0
+      });
     }
-  } else if (mg.id === 'TRIVIA_FLASH') {
-    const list = turnOrder.map((pid) => {
-      const r = results[pid];
-      if (!r || typeof r.answerIndex !== 'number') {
-        return { playerId: pid, correct: false, reactionMs: Infinity, submittedAt: Infinity, detail: 'Sin respuesta' };
+
+    minigamePostResultTimer = setTimeout(async () => {
+      minigamePostResultTimer = null;
+      const current = await client.getOnce('');
+      if (!current || current.meta?.status !== 'MINIGAME' || current.minigame?.nonce !== mg.nonce) return;
+
+      if (winnerId && earnedGift) {
+        if (current.meta?.finalRoundActive) {
+          await startStealAction(winnerId, '🔥 ¡Premio de Minijuego en Última Ronda! Roba un regalo.', true);
+        } else {
+          await startChestOrSteal(winnerId, `⭐ ¡${WINS_FOR_GIFT} minijuegos ganados! Elige una caja libre o roba.`, {
+            source: 'STARS',
+            fromMinigame: true
+          });
+        }
+      } else {
+        await advanceTurn();
       }
-      const ms = Number(r.reactionMs || 0);
-      const isCorrect = Boolean(r.correct);
-      return {
-        playerId: pid,
-        correct: isCorrect,
-        reactionMs: ms,
-        submittedAt: r.submittedAt || 0,
-        detail: isCorrect ? `✅ ${ms} ms` : `❌ Falló (${ms} ms)`
-      };
-    }).sort((a, b) => {
-      if (a.correct !== b.correct) return a.correct ? -1 : 1;
-      return a.reactionMs - b.reactionMs || a.submittedAt - b.submittedAt;
-    });
-
-    ranking = list;
-    if (list[0] && list[0].correct) {
-      winnerId = list[0].playerId;
-      summary = `¡Acierto relámpago en ${list[0].reactionMs} ms!`;
-    } else {
-      summary = '¡Nadie acertó la pregunta esta vez!';
-    }
-  } else if (mg.id === 'TOAST_BALANCE') {
-    const list = turnOrder.map((pid) => {
-      const r = results[pid];
-      if (!r || (typeof r.errorPct !== 'number' && typeof r.positionPct !== 'number')) {
-        return { playerId: pid, errorPct: Infinity, positionPct: 0, submittedAt: Infinity, detail: 'Sin brindar' };
-      }
-      const pos = Number(r.positionPct ?? 50);
-      const err = typeof r.errorPct === 'number' ? Number(r.errorPct) : Number(Math.abs(pos - 50).toFixed(2));
-      return {
-        playerId: pid,
-        errorPct: err,
-        positionPct: pos,
-        submittedAt: r.submittedAt || 0,
-        detail: `${pos.toFixed(1)}% (Δ ${err.toFixed(2)}%)`
-      };
-    }).sort((a, b) => a.errorPct - b.errorPct || a.submittedAt - b.submittedAt);
-
-    ranking = list;
-    if (list[0] && Number.isFinite(list[0].errorPct)) {
-      winnerId = list[0].playerId;
-      summary = `¡Brindis en ${list[0].positionPct.toFixed(1)}% (a ${list[0].errorPct.toFixed(2)}% del centro exacto)!`;
-    } else {
-      summary = 'Nadie pulsó para brindar a tiempo.';
-    }
-  }
-
-  // Regla: 3 minijuegos ganados = Regalo
-  let earnedGift = false;
-  let rewardBanner = '';
-  let nextWins = 0;
-  let storedWins = 0;
-
-  if (winnerId && playersMap[winnerId]) {
-    const prevWins = Number(playersMap[winnerId].minigameWins || 0);
-    nextWins = prevWins + 1;
-    earnedGift = nextWins >= WINS_FOR_GIFT;
-    storedWins = earnedGift ? 0 : nextWins;
-    if (earnedGift) {
-      rewardBanner = '🏆 ¡3ª victoria en minijuegos! ¡Ganas un REGALO!';
-      soundEngine.playVictoryFanfare();
-      confetti.burst(110, false);
-    } else {
-      rewardBanner = `⭐ ¡Victoria ${nextWins}/${WINS_FOR_GIFT} en minijuegos! Al llegar a ${WINS_FOR_GIFT} conseguirás un regalo.`;
-      soundEngine.playChestOpen();
-    }
-  } else {
-    soundEngine.playBuzzer();
-  }
-
-  const safeRanking = ranking.map((item) => ({
-    playerId: String(item.playerId || ''),
-    detail: String(item.detail ?? '')
-  }));
-
-  const resultPatch = {
-    'minigame/phase': 'RESULTS',
-    'minigame/winnerId': winnerId || null,
-    'minigame/ranking': safeRanking,
-    'minigame/summary': summary,
-    'minigame/rewardBanner': rewardBanner,
-    'minigame/earnedGift': earnedGift,
-    'minigame/winnerWinsAfter': winnerId ? nextWins : 0
-  };
-  if (winnerId && playersMap[winnerId]) {
-    resultPatch[`players/${winnerId}/minigameWins`] = storedWins;
-  }
-
-  await client.updatePath('', resultPatch);
-
-  // Mostrar resultados 3.8s y entregar regalo si alcanzó 3 victorias, o pasar turno
-  minigamePostResultTimer = setTimeout(async () => {
-    minigamePostResultTimer = null;
-    const current = await client.getOnce('');
-    if (!current || current.meta?.status !== 'MINIGAME' || current.minigame?.nonce !== mg.nonce) return;
-
-    if (winnerId && earnedGift) {
-      await startChestOrSteal(winnerId, '⭐ ¡3 minijuegos ganados! Elige una caja libre o roba un regalo.', true);
-    } else {
-      await advanceTurn();
-    }
-  }, 3800);
+    }, 3600);
   } finally {
     if (activeNonce && finishingMinigameNonce === activeNonce) {
       finishingMinigameNonce = null;
@@ -1805,11 +2041,9 @@ async function removePlayer(playerId) {
 
   let newTurnIndex = 0;
   if (newTurnOrder.length > 0) {
-    if (removedIdx !== -1 && removedIdx < oldTurnIndex) {
-      newTurnIndex = (oldTurnIndex - 1) % newTurnOrder.length;
-    } else {
-      newTurnIndex = oldTurnIndex % newTurnOrder.length;
-    }
+    newTurnIndex = removedIdx !== -1 && removedIdx < oldTurnIndex
+      ? (oldTurnIndex - 1) % newTurnOrder.length
+      : oldTurnIndex % newTurnOrder.length;
   }
 
   const patch = {
@@ -1819,7 +2053,6 @@ async function removePlayer(playerId) {
     'meta/lastUpdated': Date.now()
   };
 
-  // Devolver los regalos del jugador a la mesa para que no queden bloqueados
   let releasedGifts = 0;
   for (const [gid, g] of Object.entries(latest.gifts || {})) {
     if (g && g.ownerId === playerId) {
@@ -1827,6 +2060,16 @@ async function removePlayer(playerId) {
       patch[`gifts/${gid}/stealCount`] = 0;
       patch[`gifts/${gid}/locked`] = false;
       releasedGifts += 1;
+    }
+  }
+
+  if (latest.meta?.finalRoundActive) {
+    if (releasedGifts > 0) {
+      patch['meta/finalRoundActive'] = false;
+      patch['meta/finalRoundTurnsLeft'] = 0;
+      patch.giftTileIndex = pickRandomGiftTile(null, 0);
+    } else if (newTurnOrder.length > 0) {
+      patch['meta/finalRoundTurnsLeft'] = Math.min(Number(latest.meta.finalRoundTurnsLeft || 1), newTurnOrder.length);
     }
   }
 
@@ -1841,19 +2084,16 @@ async function removePlayer(playerId) {
     isAnimatingTurn = false;
     confetti.stop();
     patch['meta/status'] = 'LOBBY';
+    patch['meta/finalRoundActive'] = false;
+    patch['meta/finalRoundTurnsLeft'] = 0;
     patch.pendingAction = null;
     patch.activeEvent = null;
     patch.minigame = null;
     patch.dice = null;
     patch.inputs = null;
-    patch.winnerId = null;
   } else if (status !== 'LOBBY') {
     if ((status === 'CHEST_SELECTION' || status === 'STEAL_SELECTION') && wasPendingActor) {
       patch['meta/status'] = 'BOARD_TURN';
-      patch.pendingAction = null;
-      patch.inputs = null;
-    } else if (status === 'FINAL_SWAP' && wasPendingActor) {
-      patch['meta/status'] = 'PODIUM';
       patch.pendingAction = null;
       patch.inputs = null;
     } else if ((status === 'ROLLING' || status === 'MOVING' || status === 'EVENT_CARD') && (wasActiveTurn || wasEventActor || wasDiceActor)) {
@@ -1872,7 +2112,7 @@ async function removePlayer(playerId) {
   knownPlayerIds.delete(playerId);
   await client.updatePath('', patch);
 
-  const giftSuffix = releasedGifts > 0 ? ` (${releasedGifts} regalo${releasedGifts === 1 ? '' : 's'} devuelto${releasedGifts === 1 ? '' : 's'} a la mesa)` : '';
+  const giftSuffix = releasedGifts > 0 ? ` (${releasedGifts} regalo${releasedGifts === 1 ? '' : 's'} devuelto${releasedGifts === 1 ? '' : 's'})` : '';
   showToast(`🚪 ${removedPlayer.emoji} ${removedPlayer.name} retirado de la sala${giftSuffix}.`, 'red', 2800);
 }
 
@@ -1883,11 +2123,14 @@ async function resetRoomToLobby() {
   isAnimatingTurn = false;
   processedNonces.clear();
   confetti.stop();
+  islandArt.setCelebration(false);
+  islandArt.setFinalRound(false);
+  els.tvOverlay.classList.add('hidden');
 
   const giftCount = roomState?.meta?.giftCount || DEFAULT_GIFT_COUNT;
   const keptPlayers = roomState?.players || {};
   await client.setPath('', createInitialRoomState(roomCode, giftCount, keptPlayers));
-  showToast('🔄 Sala reiniciada al Lobby manteniendo jugadores.', 'blue', 2600);
+  showToast('🔄 Sala reiniciada al Lobby manteniendo jugadores.', 'blue', 2400);
 }
 
 function openRoomModal() {
@@ -1921,7 +2164,6 @@ async function switchRoom(rawNewCode) {
     return;
   }
 
-  // Desuscribirse y limpiar estado de la sala anterior
   if (unsubscribeRoom) {
     unsubscribeRoom();
     unsubscribeRoom = null;
@@ -1934,6 +2176,8 @@ async function switchRoom(rawNewCode) {
   processedNonces.clear();
   knownPlayerIds = new Set();
   confetti.stop();
+  islandArt.setCelebration(false);
+  islandArt.setFinalRound(false);
   els.tokensLayer.innerHTML = '';
   els.tvOverlay.classList.add('hidden');
 
@@ -1942,9 +2186,7 @@ async function switchRoom(rawNewCode) {
 
   const nextUrl = new URL(window.location.href);
   nextUrl.searchParams.set('room', roomCode);
-  if (isDemoMode()) {
-    nextUrl.searchParams.set('demo', '1');
-  }
+  if (isDemoMode()) nextUrl.searchParams.set('demo', '1');
   window.history.replaceState({}, '', nextUrl.toString());
 
   renderQrCodes();
@@ -1970,14 +2212,14 @@ async function copyInviteLink() {
       document.execCommand('copy');
       ta.remove();
     }
-    showToast('📋 Enlace de invitación copiado al portapapeles.', 'green', 2400);
+    showToast('📋 Enlace de invitación copiado.', 'green', 2200);
   } catch {
-    showToast(`Enlace: ${url}`, 'blue', 3600);
+    showToast(`Enlace: ${url}`, 'blue', 3400);
   }
 }
 
 /* ============================================================================
- * CONTROLES DE EMERGENCIA DEL ANFITRIÓN Y EVENTOS UI
+ * EVENTOS UI Y CONTROLES DE EMERGENCIA
  * ============================================================================ */
 
 els.hostToggleBtn.addEventListener('click', () => {
@@ -1995,9 +2237,7 @@ els.roomModal.addEventListener('click', (ev) => {
   if (ev.target === els.roomModal) closeRoomModal();
 });
 document.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape' && !els.roomModal.classList.contains('hidden')) {
-    closeRoomModal();
-  }
+  if (ev.key === 'Escape' && !els.roomModal.classList.contains('hidden')) closeRoomModal();
 });
 
 els.roomCodeInput.addEventListener('input', () => {
@@ -2012,13 +2252,10 @@ els.roomModalForm.addEventListener('submit', (ev) => {
 
 els.roomModalRandomBtn.addEventListener('click', () => {
   let candidate = generateRoomCode();
-  while (candidate === roomCode) {
-    candidate = generateRoomCode();
-  }
+  while (candidate === roomCode) candidate = generateRoomCode();
   switchRoom(candidate);
 });
 
-// Eliminar jugadores desde el Lobby (clic directo limpio)
 els.lobbyPlayersGrid.addEventListener('click', (ev) => {
   const btn = ev.target.closest('[data-remove-player]');
   if (!btn) return;
@@ -2026,55 +2263,40 @@ els.lobbyPlayersGrid.addEventListener('click', (ev) => {
   if (pid) removePlayer(pid);
 });
 
-// Eliminar jugadores durante la partida (confirmación rápida en 2 clics)
 els.turnStrip.addEventListener('click', (ev) => {
   const btn = ev.target.closest('[data-remove-player]');
   if (!btn) return;
   const pid = btn.getAttribute('data-remove-player');
   if (!pid) return;
-
   if (armedRemovePlayerId === pid) {
     removePlayer(pid);
     return;
   }
-
   clearArmedRemove();
   armedRemovePlayerId = pid;
   const player = roomState?.players?.[pid];
-  showToast(`Pulsa de nuevo ✕ para retirar a ${player ? player.name : 'este jugador'}`, 'red', 3200);
+  showToast(`Pulsa de nuevo para retirar a ${player ? player.name : 'este jugador'}`, 'red', 3000);
   if (roomState) renderGiftsSidebar(roomState);
-
   armedRemoveTimer = setTimeout(() => {
     clearArmedRemove();
     if (roomState) renderGiftsSidebar(roomState);
   }, 3500);
 });
 
-// Botón "Jugar otra vez" dentro del overlay de Podio
 els.overlayCard.addEventListener('click', (ev) => {
-  if (ev.target.closest('#podium-play-again-btn')) {
-    resetRoomToLobby();
-  }
+  if (ev.target.closest('#podium-play-again-btn')) resetRoomToLobby();
 });
 
 els.giftMinusBtn.addEventListener('click', async () => {
   if (!roomState || roomState.meta?.status !== 'LOBBY') return;
-  const cur = roomState.meta?.giftCount || DEFAULT_GIFT_COUNT;
-  const next = Math.max(2, cur - 1);
-  await client.updatePath('', {
-    'meta/giftCount': next,
-    gifts: buildInitialGifts(next)
-  });
+  const next = Math.max(2, (roomState.meta?.giftCount || DEFAULT_GIFT_COUNT) - 1);
+  await client.updatePath('', { 'meta/giftCount': next, gifts: buildInitialGifts(next) });
 });
 
 els.giftPlusBtn.addEventListener('click', async () => {
   if (!roomState || roomState.meta?.status !== 'LOBBY') return;
-  const cur = roomState.meta?.giftCount || DEFAULT_GIFT_COUNT;
-  const next = Math.min(MAX_GIFTS, cur + 1);
-  await client.updatePath('', {
-    'meta/giftCount': next,
-    gifts: buildInitialGifts(next)
-  });
+  const next = Math.min(MAX_GIFTS, (roomState.meta?.giftCount || DEFAULT_GIFT_COUNT) + 1);
+  await client.updatePath('', { 'meta/giftCount': next, gifts: buildInitialGifts(next) });
 });
 
 els.lobbyStartBtn.addEventListener('click', startGame);
@@ -2084,7 +2306,7 @@ els.hostSkipBtn.addEventListener('click', async () => {
   if (!roomState || roomState.meta?.status === 'LOBBY') return;
   clearMinigameTimers();
   isAnimatingTurn = false;
-  showToast('⏭️ Turno saltado por el anfitrión.', 'gold', 2200);
+  showToast('⏭️ Turno saltado por el anfitrión.', 'gold', 2000);
   await client.updatePath('', {
     inputs: null,
     activeEvent: null,
@@ -2096,14 +2318,13 @@ els.hostSkipBtn.addEventListener('click', async () => {
 
 els.hostForceMgEndBtn.addEventListener('click', async () => {
   if (!roomState || roomState.meta?.status !== 'MINIGAME') return;
-  showToast('⏹️ Minijuego cerrado por el anfitrión.', 'gold', 2200);
+  showToast('⏹️ Minijuego cerrado por el anfitrión.', 'gold', 2000);
   await finishMinigame(roomState.minigame?.nonce, true);
 });
 
 els.hostLaunchMgBtn.addEventListener('click', async () => {
   if (!roomState || roomState.meta?.status === 'LOBBY' || roomState.meta?.status === 'PODIUM') return;
-  const type = els.hostMgSelect.value || 'RANDOM';
-  await launchMinigame(type);
+  await launchMinigame(els.hostMgSelect.value || 'RANDOM');
 });
 
 els.hostResetBtn.addEventListener('click', async () => {
@@ -2120,12 +2341,11 @@ els.hostResetBtn.addEventListener('click', async () => {
   resetConfirmArmed = false;
   if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
   els.hostResetBtn.textContent = 'Reiniciar';
-
   await resetRoomToLobby();
 });
 
 /* ============================================================================
- * ARRANQUE Y SUSCRIPCIÓN EN TIEMPO REAL
+ * ARRANQUE Y SUSCRIPCIÓN
  * ============================================================================ */
 
 async function connectToRoom(targetCode) {
@@ -2135,18 +2355,18 @@ async function connectToRoom(targetCode) {
   if (!existing) {
     await client.setPath('', createInitialRoomState(targetCode, DEFAULT_GIFT_COUNT, {}));
   } else {
-    // Recuperación segura si la TV se recargó durante una animación local
     const st = existing.meta?.status;
     if (st === 'ROLLING' || st === 'MOVING' || st === 'EVENT_CARD') {
-      await client.updatePath('', {
-        activeEvent: null,
-        'meta/status': 'BOARD_TURN'
-      });
+      await client.updatePath('', { activeEvent: null, 'meta/status': 'BOARD_TURN' });
     } else if (st === 'MINIGAME' && existing.minigame?.phase === 'PLAYING') {
       const remaining = Math.max(2500, (MINIGAME_META[existing.minigame.id]?.timeoutMs || 12000) - 2000);
       minigameTimer = setTimeout(() => finishMinigame(existing.minigame.nonce, true), remaining);
     } else if (st === 'PODIUM') {
       confetti.burst(100, true);
+      islandArt.setCelebration(true);
+    }
+    if (existing.meta?.status !== 'LOBBY' && !existing.meta?.finalRoundActive && existing.giftTileIndex == null && getFreeGifts(existing).length > 0) {
+      await client.updatePath('', { giftTileIndex: pickRandomGiftTile(null, 0) });
     }
   }
 
@@ -2161,7 +2381,6 @@ async function connectToRoom(targetCode) {
 
     await syncLateJoiners(state);
 
-    // Procesar inputs entrantes de los móviles
     const status = state.meta?.status;
     if (status === 'BOARD_TURN' && state.inputs?.roll) {
       handleDiceInput(state.inputs.roll);
@@ -2169,15 +2388,11 @@ async function connectToRoom(targetCode) {
       handleChestChoice(state.inputs.chestChoice);
     } else if (status === 'STEAL_SELECTION' && state.inputs?.stealChoice) {
       handleStealChoice(state.inputs.stealChoice);
-    } else if (status === 'FINAL_SWAP' && state.inputs?.finalSwapChoice) {
-      handleFinalSwapChoice(state.inputs.finalSwapChoice);
     } else if (status === 'MINIGAME' && state.minigame?.phase === 'PLAYING') {
       const turnOrder = normalizeTurnOrder(state.turnOrder, state.players || {});
       const results = state.minigame.results || {};
       const allAnswered = turnOrder.length > 0 && turnOrder.every((pid) => Boolean(results[pid]));
-      if (allAnswered) {
-        finishMinigame(state.minigame.nonce, false);
-      }
+      if (allAnswered) finishMinigame(state.minigame.nonce, false);
     }
   });
 }
@@ -2186,9 +2401,7 @@ async function bootstrap() {
   buildBoardDom();
   renderQrCodes();
 
-  if (isDemoMode()) {
-    els.demoBadge.classList.remove('hidden');
-  }
+  if (isDemoMode()) els.demoBadge.classList.remove('hidden');
 
   if (!isFirebaseConfigured() && !isDemoMode()) {
     els.firebaseWarning.classList.remove('hidden');
@@ -2196,13 +2409,12 @@ async function bootstrap() {
     return;
   }
 
-  // Redibujar conectores y fichas al redimensionar pantalla (una sola vez)
   if (typeof ResizeObserver !== 'undefined' && !resizeObserverAttached) {
     resizeObserverAttached = true;
     const ro = new ResizeObserver(() => {
       if (roomState && roomState.meta?.status !== 'LOBBY') {
         drawBoardConnections();
-        renderTokens(roomState);
+        renderTokensAndGiftSpot(roomState);
       }
     });
     ro.observe(els.boardWrapper);

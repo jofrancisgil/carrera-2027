@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Carrera hacia 2027 — Pantalla TV</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥂</text></svg>" />
-  <meta name="description" content="Pantalla anfitrión en tiempo real para el juego multidispositivo de Nochevieja Carrera hacia 2027." />
+  <title>Carrera hacia 2027 — Isla Pixel Party (TV)</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏝️</text></svg>" />
+  <meta name="description" content="Pantalla anfitrión pixel-art estilo Mario Party en tiempo real para la fiesta de Nochevieja Carrera hacia 2027." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;800&family=Outfit:wght@400;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Press+Start+2P&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./tv.css" />
   <!-- Librería ligera QRCode.js por CDN -->
@@ -21,10 +21,10 @@
     <!-- Cabecera fija 16:9 -->
     <header class="tv-header">
       <div class="tv-brand">
-        <div class="tv-logo-mark" aria-hidden="true">🥂</div>
+        <div class="tv-logo-mark" aria-hidden="true">🏝️</div>
         <div class="tv-title-wrap">
           <h1>Carrera hacia 2027</h1>
-          <div class="tv-subtitle">Edición Especial Nochevieja · Tablero &amp; Minijuegos</div>
+          <div class="tv-subtitle">Isla Pixel Party · Circuito Circular Nochevieja</div>
         </div>
       </div>
 
@@ -34,7 +34,7 @@
       </div>
 
       <div class="tv-header-right">
-        <span id="demo-badge" class="mode-badge hidden">MODO DEMO LOCAL</span>
+        <span id="demo-badge" class="mode-badge hidden">DEMO</span>
         <div class="room-chip" title="Código de sala">
           <span class="room-chip-label">Sala</span>
           <span id="header-room-code" class="room-chip-code">----</span>
@@ -60,7 +60,7 @@
     <main id="lobby-view" class="lobby-view">
       <section class="lobby-card lobby-qr-card" aria-label="Conexión por código QR">
         <div class="lobby-code-block">
-          <div class="lobby-room-title">Escanea con el móvil para entrar</div>
+          <div class="lobby-room-title">Escanea para llegar a la isla</div>
           <div id="lobby-room-code" class="lobby-room-code">----</div>
           <div class="lobby-room-actions">
             <button id="lobby-change-room-btn" class="btn btn-ghost btn-compact" type="button">🔄 Cambiar sala</button>
@@ -77,7 +77,7 @@
         <div class="lobby-setup-row">
           <div>
             <strong>Regalos físicos en la mesa</strong>
-            <div style="font-size: 0.78rem; color: var(--text-muted);">Cajas #1 a #<span id="gift-count-label">8</span> (por defecto 8)</div>
+            <div style="font-size: 0.8rem; color: var(--text-muted);">Cajas #1 a #<span id="gift-count-label">8</span> (al abrir todas → Última Ronda)</div>
           </div>
           <div class="gift-stepper">
             <button id="gift-minus-btn" class="stepper-btn" type="button" aria-label="Menos regalos">−</button>
@@ -89,57 +89,64 @@
 
       <section class="lobby-card lobby-players-card" aria-label="Invitados conectados">
         <div class="lobby-players-head">
-          <h2>Invitados conectados</h2>
+          <h2>Invitados en el Puerto</h2>
           <span id="lobby-players-count" class="players-count-pill">0 jugadores</span>
         </div>
 
         <div id="lobby-players-grid" class="lobby-players-grid">
           <div class="lobby-empty">
-            <div style="font-size: 2rem;">📱 🎆</div>
+            <div style="font-size: 2rem;">📱 🏝️</div>
             <strong>Esperando al primer invitado…</strong>
-            <span>Al escanear el QR, su móvil entrará directo a la sala sin escribir el código.</span>
+            <span>Al escanear el QR, su móvil entra directo a la sala sin escribir el código.</span>
           </div>
         </div>
 
         <div class="lobby-footer">
           <div class="lobby-rules-hint">
-            <strong>40 casillas</strong> · <strong>3 minijuegos = 🎁</strong> · Regalo bloqueado con <strong>2 robos 🔒</strong> · Meta 2027 da intercambio libre (incluso 🔒).
+            <strong>Circuito circular (32 casillas)</strong> · <strong>1 Cofre Móvil</strong> que salta al azar · <strong>3⭐ = Regalo</strong> · <strong>2 robos = candado 🔒</strong> · Última Ronda de Robos al abrir la última caja.
           </div>
           <button id="lobby-start-btn" class="btn btn-gold btn-start-lg" type="button" disabled>
-            🚀 Iniciar Partida
+            🚀 ¡Zarpamos!
           </button>
         </div>
       </section>
     </main>
 
-    <!-- VISTA 2: PARTIDA ACTIVA (TABLERO + INVENTARIO DE REGALOS) -->
+    <!-- VISTA 2: PARTIDA ACTIVA (ISLA PIXEL ART + INVENTARIO) -->
     <main id="game-view" class="game-view hidden">
-      <section class="board-stage" aria-label="Tablero de Carrera hacia 2027">
+      <section class="board-stage" aria-label="Isla Pixel Party">
         <div class="board-top-strip">
           <div id="active-turn-banner" class="turn-banner">
             <span>🎲</span>
             <span id="active-turn-text">Preparando turno…</span>
           </div>
           <div class="board-legend" aria-label="Leyenda de casillas">
-            <span class="legend-dot"><i style="background: var(--neon-blue)"></i>Normal</span>
-            <span class="legend-dot"><i style="background: var(--neon-gold)"></i>Cofre</span>
-            <span class="legend-dot"><i style="background: var(--neon-red)"></i>Robo</span>
-            <span class="legend-dot"><i style="background: var(--neon-purple)"></i>Evento</span>
-            <span class="legend-dot"><i style="background: var(--neon-green)"></i>Minijuego</span>
+            <span class="legend-dot"><i style="background: var(--accent-blue)"></i>Playa</span>
+            <span class="legend-dot"><i style="background: var(--accent-gold)"></i>Cofre Móvil</span>
+            <span class="legend-dot"><i style="background: var(--accent-red)"></i>Robo</span>
+            <span class="legend-dot"><i style="background: var(--accent-purple)"></i>Tiki</span>
+            <span class="legend-dot"><i style="background: var(--accent-green)"></i>Arcade</span>
           </div>
         </div>
 
         <div id="board-wrapper" class="board-wrapper">
+          <canvas id="island-canvas" aria-hidden="true"></canvas>
           <svg id="board-svg-lines" class="board-svg-lines" aria-hidden="true"></svg>
-          <div id="board-grid" class="board-grid"></div>
+          <div id="board-grid" class="board-grid">
+            <div id="island-center-hud" class="island-center-hud">
+              <div id="island-hud-title" class="island-hud-title">🏝️ ISLA 2027</div>
+              <div id="island-hud-sub" class="island-hud-sub">¡Pasa por el Cofre Móvil para abrir regalo!</div>
+              <div id="island-hud-stats" class="island-hud-stats"></div>
+            </div>
+          </div>
           <div id="tokens-layer" class="tokens-layer"></div>
         </div>
       </section>
 
       <aside class="sidebar-panel" aria-label="Inventario de Regalos">
         <div class="sidebar-section-head">
-          <h2>🎁 Inventario de Regalos</h2>
-          <span id="gifts-summary-count" class="sidebar-subcount">0 / 8 abiertos</span>
+          <h2>🎁 Regalos</h2>
+          <span id="gifts-summary-count" class="sidebar-subcount">0 / 8</span>
         </div>
 
         <div id="gifts-list" class="gifts-list"></div>
@@ -157,7 +164,7 @@
     <div class="corner-qr-info">
       <span class="corner-qr-label">Únete tarde</span>
       <span id="corner-qr-code" class="corner-qr-code">----</span>
-      <span style="font-size: 0.68rem; color: var(--text-soft);">Escanea y juega</span>
+      <span style="font-size: 0.72rem; color: var(--text-soft);">Escanea y juega</span>
     </div>
   </div>
 
@@ -201,8 +208,8 @@
         <span class="overlay-kicker" style="margin: 0;">🔄 Cambiar código de sala</span>
         <button id="room-modal-close-btn" class="icon-btn room-modal-close" type="button" aria-label="Cerrar">✕</button>
       </div>
-      <h2 id="room-modal-title" class="overlay-title" style="font-size: 1.65rem;">Elige una sala</h2>
-      <p class="overlay-desc" style="margin-bottom: 14px; font-size: 0.95rem;">
+      <h2 id="room-modal-title" class="overlay-title" style="font-size: 1.25rem;">Elige una sala</h2>
+      <p class="overlay-desc" style="margin-bottom: 12px; font-size: 0.96rem;">
         Escribe un código personalizado de <strong>4 letras (A–Z)</strong> o genera uno nuevo al instante. Los QR se actualizarán automáticamente.
       </p>
       <form id="room-modal-form" class="room-modal-form" autocomplete="off">
