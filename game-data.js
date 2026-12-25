@@ -85,39 +85,39 @@ export const TILE_TYPES = {
 export const BOARD_TILES = [
   { index: 0,  type: 'START',    label: 'Puerto 2027',  icon: '⚓' },
   { index: 1,  type: 'NORMAL',   label: 'Playa Coral',  icon: '🏝️' },
-  { index: 2,  type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 2,  type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
   { index: 3,  type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
-  { index: 4,  type: 'STEAL',    label: 'Cala Pirata',  icon: '🏴‍☠️' },
-  { index: 5,  type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 4,  type: 'NORMAL',   label: 'Bahía Sol',    icon: '☀️' },
+  { index: 5,  type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
   { index: 6,  type: 'NORMAL',   label: 'Palmera Real', icon: '🌴' },
   { index: 7,  type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
-  { index: 8,  type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
-  { index: 9,  type: 'STEAL',    label: 'Cala Pirata',  icon: '🏴‍☠️' },
+  { index: 8,  type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
+  { index: 9,  type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
   { index: 10, type: 'NORMAL',   label: 'Laguna Azul',  icon: '🌊' },
 
   { index: 11, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
-  { index: 12, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 12, type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
   { index: 13, type: 'NORMAL',   label: 'Muelle Este',  icon: '🛶' },
   { index: 14, type: 'STEAL',    label: 'Cala Pirata',  icon: '🏴‍☠️' },
-  { index: 15, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 15, type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
 
   { index: 16, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
   { index: 17, type: 'NORMAL',   label: 'Arrecife',     icon: '🐚' },
-  { index: 18, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
-  { index: 19, type: 'STEAL',    label: 'Cala Pirata',  icon: '🏴‍☠️' },
+  { index: 18, type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
+  { index: 19, type: 'NORMAL',   label: 'Cabo Palmera', icon: '🌴' },
   { index: 20, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
-  { index: 21, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 21, type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
   { index: 22, type: 'NORMAL',   label: 'Duna Dorada',  icon: '☀️' },
-  { index: 23, type: 'STEAL',    label: 'Cala Pirata',  icon: '🏴‍☠️' },
-  { index: 24, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
+  { index: 23, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
+  { index: 24, type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
   { index: 25, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
   { index: 26, type: 'NORMAL',   label: 'Isla Coco',    icon: '🥥' },
 
-  { index: 27, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
-  { index: 28, type: 'STEAL',    label: 'Cala Pirata',  icon: '🏴‍☠️' },
+  { index: 27, type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
+  { index: 28, type: 'NORMAL',   label: 'Mirador Azul', icon: '🌊' },
   { index: 29, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
-  { index: 30, type: 'MINIGAME', label: 'Arcade', icon: '🎮' },
-  { index: 31, type: 'STEAL',    label: 'Faro Pirata',  icon: '🏴‍☠️' }
+  { index: 30, type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
+  { index: 31, type: 'NORMAL',   label: 'Faro 2027',    icon: '🗼' }
 ];
 
 /**
@@ -664,7 +664,6 @@ export const CHARACTERS = [
     id: 'english_m',
     name: 'El maestro de inglés',
     shortName: 'Maestro Inglés',
-    subtitle: 'Pelo castaño corto',
     emoji: '📘',
     accent: '#2563eb'
   },
@@ -672,7 +671,6 @@ export const CHARACTERS = [
     id: 'accountant_f',
     name: 'La contable',
     shortName: 'La Contable',
-    subtitle: 'Pelo largo negro',
     emoji: '🧮',
     accent: '#059669'
   },
@@ -680,7 +678,6 @@ export const CHARACTERS = [
     id: 'spa_mkt_f',
     name: 'Marketing de Spa',
     shortName: 'Marketing Spa',
-    subtitle: 'Pelo negro largo rizado',
     emoji: '🪷',
     accent: '#14b8a6'
   },
@@ -688,7 +685,6 @@ export const CHARACTERS = [
     id: 'locksmith_m',
     name: 'El cerrajero',
     shortName: 'El Cerrajero',
-    subtitle: 'Pelo corto negro',
     emoji: '🔑',
     accent: '#d97706'
   },
@@ -696,7 +692,6 @@ export const CHARACTERS = [
     id: 'english_f',
     name: 'La maestra de inglés',
     shortName: 'Maestra Inglés',
-    subtitle: 'Pelo largo rubio',
     emoji: '🍎',
     accent: '#e11d48'
   },
@@ -704,7 +699,6 @@ export const CHARACTERS = [
     id: 'tax_inspector_m',
     name: 'Inspector de Hacienda',
     shortName: 'Hacienda',
-    subtitle: 'Pelo corto negro',
     emoji: '💼',
     accent: '#475569'
   },
@@ -712,7 +706,6 @@ export const CHARACTERS = [
     id: 'sec_english_f',
     name: 'Profe de inglés (ESO)',
     shortName: 'Profe ESO',
-    subtitle: 'Pelo castaño rizado corto',
     emoji: '📚',
     accent: '#9333ea'
   },
@@ -720,7 +713,6 @@ export const CHARACTERS = [
     id: 'hospital_m',
     name: 'Trabajador de hospital',
     shortName: 'Hospital',
-    subtitle: 'Pelo corto negro',
     emoji: '🏥',
     accent: '#0284c7'
   },
@@ -728,7 +720,6 @@ export const CHARACTERS = [
     id: 'cafe_f',
     name: 'Dependienta de cafetería',
     shortName: 'Cafetería',
-    subtitle: 'Pelo medio negro',
     emoji: '☕',
     accent: '#b45309'
   },
@@ -736,7 +727,6 @@ export const CHARACTERS = [
     id: 'lawyer_f',
     name: 'La abogada',
     shortName: 'La Abogada',
-    subtitle: 'Pelo largo negro',
     emoji: '⚖️',
     accent: '#334155'
   },
@@ -744,7 +734,6 @@ export const CHARACTERS = [
     id: 'mystery_x',
     name: 'Personaje X',
     shortName: 'Personaje X',
-    subtitle: 'Misterioso · Próximamente',
     emoji: '❓',
     accent: '#6366f1'
   }

@@ -211,7 +211,6 @@ function renderCharacterPicker() {
       >
         <span class="character-choice-sprite">${sprite}</span>
         <span class="character-choice-name">${escapeHtml(char.shortName)}</span>
-        <span class="character-choice-sub">${escapeHtml(char.subtitle)}</span>
       </button>
     `;
   }).join('');

@@ -235,16 +235,10 @@ body.mobile-body {
 }
 
 .character-choice-name {
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 700;
-  line-height: 1.12;
+  line-height: 1.15;
   color: var(--text-main);
-}
-
-.character-choice-sub {
-  font-size: 0.64rem;
-  line-height: 1.1;
-  color: var(--text-muted);
 }
 
 .character-choice.is-selected {
