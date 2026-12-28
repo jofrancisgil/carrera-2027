@@ -21,7 +21,7 @@ export const MINIGAME_WINS_FOR_GIFT = 3; // Cada 3 victorias en minijuegos se co
 /**
  * Tipos de casilla del tablero circular (32 casillas: índices 0 a 31).
  * El Cofre Móvil (GIFT_SPOT) se coloca dinámicamente sobre UNA sola casilla
- * (`giftTileIndex`) y salta al azar cada vez que alguien pasa o cae en ella.
+ * (`giftTileIndex`) y salta al azar cada vez que alguien cae exactamente en ella.
  */
 export const TILE_TYPES = {
   START: {
@@ -43,7 +43,7 @@ export const TILE_TYPES = {
     name: 'Cofre Móvil',
     badge: 'Regalo',
     colorClass: 'tile-gift-spot',
-    description: '¡Al pasar o caer aquí abres una caja libre y el cofre salta al azar!'
+    description: '¡Al caer exactamente aquí abres una caja libre y el cofre salta al azar!'
   },
   CHEST: {
     key: 'CHEST',

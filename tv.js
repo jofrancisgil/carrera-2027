@@ -209,6 +209,7 @@ function createInitialRoomState(code, giftCount = DEFAULT_GIFT_COUNT, existingPl
     minigame: null,
     usedEventIds: {},
     usedTriviaIds: {},
+    usedMinigameIds: {},
     lastMinigameId: null,
     inputs: null
   };
@@ -779,7 +780,7 @@ function renderOverlay(state) {
           <div class="intro-rule-icon" aria-hidden="true">🎁</div>
           <div class="intro-rule-body">
             <strong>Cofre Móvil</strong>
-            <span>Pasa o cae en el cofre dorado para abrir un regalo real (luego salta a otra casilla).</span>
+            <span>Cae exactamente en el cofre dorado para abrir un regalo real (luego salta a otra casilla).</span>
           </div>
         </div>
         <div class="intro-rule-item">
@@ -1363,6 +1364,8 @@ async function startGame() {
     pendingAction: null,
     activeEvent: null,
     minigame: null,
+    usedMinigameIds: {},
+    lastMinigameId: null,
     inputs: null,
     'meta/finalRoundActive': false,
     'meta/finalRoundTurnsLeft': 0,
@@ -1377,10 +1380,10 @@ async function startGame() {
 
 /**
  * Avanza paso a paso en circuito circular (% 32).
- * Si `allowGiftPass && dir > 0` y pasa/cae sobre `giftTileIndex` con regalos libres,
- * se detiene en el cofre y devuelve `hitGiftTile: true` y `remainingSteps`.
+ * Solo activa el Cofre Móvil (`hitGiftTile: true`) si el jugador cae
+ * exactamente en `giftTileIndex` al terminar todos sus pasos.
  */
-async function animateMovePlayerLoop(playerId, startPos, steps, dir = 1, allowGiftPass = true) {
+async function animateMovePlayerLoop(playerId, startPos, steps, dir = 1, allowGiftLand = true) {
   let cur = wrapTile(startPos);
   const absSteps = Math.max(0, Math.abs(Math.round(steps)));
   const stepSign = dir >= 0 ? 1 : -1;
@@ -1388,7 +1391,7 @@ async function animateMovePlayerLoop(playerId, startPos, steps, dir = 1, allowGi
   await client.updatePath('meta', { status: 'MOVING', lastUpdated: Date.now() });
 
   const latest = await client.getOnce('');
-  const canHitGift = allowGiftPass && stepSign > 0 && !latest?.meta?.finalRoundActive && getFreeGifts(latest || {}).length > 0;
+  const canHitGift = allowGiftLand && !latest?.meta?.finalRoundActive && getFreeGifts(latest || {}).length > 0;
   const giftTile = latest?.giftTileIndex !== null && latest?.giftTileIndex !== undefined
     ? wrapTile(latest.giftTileIndex)
     : null;
@@ -1398,19 +1401,11 @@ async function animateMovePlayerLoop(playerId, startPos, steps, dir = 1, allowGi
     soundEngine.playStep(moved - 1);
     await client.updatePath(`players/${playerId}`, { pos: cur });
     await sleep(440);
-
-    if (canHitGift && giftTile !== null && cur === giftTile) {
-      return {
-        pos: cur,
-        hitGiftTile: true,
-        remainingSteps: absSteps - moved
-      };
-    }
   }
 
   return {
     pos: cur,
-    hitGiftTile: false,
+    hitGiftTile: Boolean(canHitGift && giftTile !== null && cur === giftTile),
     remainingSteps: 0
   };
 }
@@ -1641,12 +1636,19 @@ async function applyEventEffect(ev, playerId) {
       break;
     }
     case 'MOVE_BACKWARD': {
-      const moveRes = await animateMovePlayerLoop(playerId, currentPos, ev.amount || 2, -1, false);
+      const moveRes = await animateMovePlayerLoop(playerId, currentPos, ev.amount || 2, -1, true);
       await client.updatePath('', { activeEvent: null });
       const p = playersMap[playerId];
       const pName = p ? `${p.emoji} ${p.name}` : 'Jugador';
       const landedTile = BOARD_TILES[moveRes.pos] || BOARD_TILES[0];
-      if (finalRound) {
+      if (moveRes.hitGiftTile) {
+        showToast(`🎁 ¡${pName} cae en el Cofre Móvil en #${landedTile.index} (${landedTile.label})!`, 'gold', 2800);
+        await sleep(1350);
+        await startChestOrSteal(playerId, '🎁 ¡Caíste en el Cofre Móvil gracias al evento!', {
+          source: 'GIFT_TILE',
+          remainingSteps: 0
+        });
+      } else if (finalRound) {
         showToast(`${pName} retrocede hasta #${landedTile.index} ${landedTile.icon} ${landedTile.label} — 🔥 ¡Robo!`, 'red', 2400);
         await sleep(1350);
         await startStealAction(playerId, '🔥 ¡Última Ronda! Aprovecha para robar.');
@@ -1947,11 +1949,24 @@ async function launchMinigame(requestedType = 'RANDOM') {
   clearMinigameTimers();
   transitioningVotingNonce = null;
 
+  const latest = (await client.getOnce('')) || roomState;
   const keys = Object.keys(MINIGAME_META);
+  const usedMg = { ...(latest.usedMinigameIds || {}) };
   let chosen = requestedType;
+  let nextUsedMinigames;
+
   if (!chosen || chosen === 'RANDOM' || !MINIGAME_META[chosen]) {
-    const candidates = keys.filter((k) => k !== roomState.lastMinigameId);
-    chosen = candidates[Math.floor(Math.random() * candidates.length)] || keys[0];
+    let pool = keys.filter((k) => !usedMg[k]);
+    let resetCycle = false;
+    if (pool.length === 0) {
+      resetCycle = true;
+      pool = keys.filter((k) => k !== latest.lastMinigameId);
+      if (pool.length === 0) pool = [...keys];
+    }
+    chosen = pool[Math.floor(Math.random() * pool.length)] || keys[0];
+    nextUsedMinigames = resetCycle ? { [chosen]: true } : { ...usedMg, [chosen]: true };
+  } else {
+    nextUsedMinigames = { ...usedMg, [chosen]: true };
   }
 
   const playersMap = roomState.players || {};
@@ -2037,6 +2052,7 @@ async function launchMinigame(requestedType = 'RANDOM') {
   soundEngine.playCountdownTick(false);
   const startPatch = {
     lastMinigameId: chosen,
+    usedMinigameIds: nextUsedMinigames,
     activeEvent: null,
     pendingAction: null,
     minigame: mgPayload,

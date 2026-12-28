@@ -556,7 +556,7 @@ function renderPlayerState(state) {
         <h2 class="m-intro-title">📜 Cómo se juega</h2>
         <ul class="m-intro-rules">
           <li><span class="m-intro-ico" aria-hidden="true">🎲</span><span><strong>Tira el dado</strong> en tu turno para recorrer la isla.</span></li>
-          <li><span class="m-intro-ico" aria-hidden="true">🎁</span><span><strong>Cofre Móvil</strong> abre regalos al pasar o caer en él.</span></li>
+          <li><span class="m-intro-ico" aria-hidden="true">🎁</span><span><strong>Cofre Móvil</strong> abre regalos al caer en su casilla.</span></li>
           <li><span class="m-intro-ico" aria-hidden="true">⭐</span><span><strong>3 minijuegos = regalo</strong> extra para tu botín.</span></li>
           <li><span class="m-intro-ico" aria-hidden="true">🔒</span><span><strong>2 robos bloquean</strong> un regalo para siempre.</span></li>
         </ul>
