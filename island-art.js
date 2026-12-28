@@ -649,27 +649,34 @@ export const CHARACTER_SPRITES = {
     <rect x="9" y="14" width="2" height="1" fill="#db2777"/>
   `,
 
-  // 14. Personaje X — silueta misteriosa con capucha índigo y signo ? dorado brillante
+  // 14. Repartidor (hombre, pelo corto castaño) — polo naranja/azul de reparto y caja de paquete
   mystery_x: `
-    <rect x="4" y="1" width="8" height="2" fill="${INK}"/>
-    <rect x="3" y="2" width="10" height="13" fill="${INK}"/>
-    <rect x="2" y="4" width="12" height="9" fill="${INK}"/>
-    <!-- Capucha misteriosa índigo -->
-    <rect x="5" y="2" width="6" height="2" fill="#4338ca"/>
-    <rect x="4" y="3" width="8" height="6" fill="#312e81"/>
-    <rect x="3" y="5" width="10" height="7" fill="#312e81"/>
-    <rect x="5" y="4" width="6" height="4" fill="#0f0a24"/>
-    <!-- Ojos misteriosos brillantes -->
-    <rect x="6" y="5" width="1" height="1" fill="#fde047"/>
-    <rect x="9" y="5" width="1" height="1" fill="#fde047"/>
-    <!-- Gran signo ? dorado en el pecho -->
-    <rect x="6" y="8" width="4" height="1" fill="#facc15"/>
-    <rect x="9" y="9" width="1" height="1" fill="#facc15"/>
-    <rect x="7" y="10" width="2" height="1" fill="#facc15"/>
-    <rect x="7" y="12" width="2" height="1" fill="#fef08a"/>
-    <!-- Borde manto -->
-    <rect x="5" y="13" width="2" height="2" fill="#1e1b4b"/>
-    <rect x="9" y="13" width="2" height="2" fill="#1e1b4b"/>
+    <rect x="4" y="1" width="8" height="3" fill="${INK}"/>
+    <rect x="3" y="2" width="10" height="6" fill="${INK}"/>
+    <rect x="3" y="8" width="10" height="7" fill="${INK}"/>
+    <!-- Pelo corto castaño -->
+    <rect x="5" y="1" width="6" height="2" fill="#6b4226"/>
+    <rect x="4" y="2" width="8" height="2" fill="#6b4226"/>
+    <rect x="5" y="1" width="4" height="1" fill="#925e38"/>
+    <!-- Cara -->
+    <rect x="4" y="4" width="8" height="4" fill="${SKIN}"/>
+    <rect x="4" y="7" width="8" height="1" fill="${SKIN_SHADE}"/>
+    <rect x="5" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="10" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="7" y="7" width="2" height="1" fill="#9a3412"/>
+    <!-- Polo naranja y azul de reparto -->
+    <rect x="4" y="9" width="8" height="4" fill="#ea580c"/>
+    <rect x="6" y="9" width="4" height="1" fill="#fed7aa"/>
+    <rect x="4" y="12" width="8" height="1" fill="#1e3a8a"/>
+    <rect x="3" y="10" width="1" height="2" fill="${SKIN}"/>
+    <!-- Caja de paquete en la mano -->
+    <rect x="11" y="8" width="4" height="5" fill="${INK}"/>
+    <rect x="12" y="9" width="3" height="3" fill="#d97706"/>
+    <rect x="12" y="9" width="3" height="1" fill="#fbbf24"/>
+    <rect x="13" y="10" width="1" height="2" fill="#fde68a"/>
+    <!-- Pantalón y zapatillas -->
+    <rect x="5" y="13" width="2" height="2" fill="#1e293b"/>
+    <rect x="9" y="13" width="2" height="2" fill="#1e293b"/>
   `
 };
 

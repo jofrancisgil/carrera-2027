@@ -753,10 +753,10 @@ export const CHARACTERS = [
   },
   {
     id: 'mystery_x',
-    name: 'Personaje X',
-    shortName: 'Personaje X',
-    emoji: '❓',
-    accent: '#6366f1'
+    name: 'Repartidor',
+    shortName: 'Repartidor',
+    emoji: '📦',
+    accent: '#ea580c'
   }
 ];
 
