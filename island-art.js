@@ -206,7 +206,7 @@ export function getTileSprite(tileType) {
 }
 
 /* ============================================================================
- * SPRITES PIXEL ART DE LOS 11 PERSONAJES SELECCIONABLES (16×16 chibi RPG)
+ * SPRITES PIXEL ART DE LOS 14 PERSONAJES SELECCIONABLES (16×16 chibi RPG)
  * ============================================================================ */
 
 const SKIN = '#ffd2a6';
@@ -510,7 +510,146 @@ export const CHARACTER_SPRITES = {
     <rect x="9" y="13" width="2" height="2" fill="#0f172a"/>
   `,
 
-  // 11. Personaje X — silueta misteriosa con capucha índigo y signo ? dorado brillante
+  // 11. Gym Boss (hombre calvo rapado con brillo) — camiseta deportiva de tirantes roja/oscura y mancuerna
+  gym_boss_m: `
+    <rect x="5" y="1" width="6" height="1" fill="${INK}"/>
+    <rect x="4" y="2" width="8" height="1" fill="${INK}"/>
+    <rect x="3" y="3" width="10" height="5" fill="${INK}"/>
+    <rect x="4" y="8" width="8" height="7" fill="${INK}"/>
+    <rect x="2" y="9" width="11" height="4" fill="${INK}"/>
+    <!-- Cabeza calva rapada con ligero brillo -->
+    <rect x="5" y="2" width="6" height="2" fill="${SKIN}"/>
+    <rect x="4" y="3" width="8" height="5" fill="${SKIN}"/>
+    <rect x="4" y="7" width="8" height="1" fill="${SKIN_SHADE}"/>
+    <rect x="11" y="3" width="1" height="2" fill="${SKIN_SHADE}"/>
+    <rect x="5" y="2" width="2" height="1" fill="#fff2e2"/>
+    <rect x="6" y="3" width="1" height="1" fill="#ffe6cc"/>
+    <!-- Cara -->
+    <rect x="5" y="4" width="2" height="1" fill="#7c4a2d"/>
+    <rect x="9" y="4" width="2" height="1" fill="#7c4a2d"/>
+    <rect x="5" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="10" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="7" y="7" width="2" height="1" fill="#9a3412"/>
+    <!-- Camiseta deportiva de tirantes roja/oscura + brazos musculosos -->
+    <rect x="3" y="9" width="2" height="1" fill="${SKIN}"/>
+    <rect x="3" y="10" width="1" height="2" fill="${SKIN}"/>
+    <rect x="3" y="11" width="1" height="1" fill="${SKIN_SHADE}"/>
+    <rect x="4" y="10" width="8" height="3" fill="#18181b"/>
+    <rect x="11" y="9" width="1" height="2" fill="${SKIN}"/>
+    <rect x="5" y="9" width="1" height="1" fill="#ef4444"/>
+    <rect x="10" y="9" width="1" height="1" fill="#ef4444"/>
+    <rect x="6" y="9" width="4" height="1" fill="${SKIN}"/>
+    <rect x="5" y="10" width="6" height="3" fill="#dc2626"/>
+    <rect x="6" y="10" width="4" height="1" fill="#ef4444"/>
+    <rect x="7" y="11" width="2" height="1" fill="#fca5a5"/>
+    <rect x="5" y="12" width="6" height="1" fill="#991b1b"/>
+    <!-- Mancuerna en la mano derecha -->
+    <rect x="12" y="7" width="4" height="3" fill="${INK}"/>
+    <rect x="12" y="10" width="3" height="1" fill="${INK}"/>
+    <rect x="12" y="11" width="4" height="3" fill="${INK}"/>
+    <rect x="12" y="8" width="3" height="2" fill="#475569"/>
+    <rect x="12" y="8" width="2" height="1" fill="#cbd5e1"/>
+    <rect x="12" y="10" width="1" height="1" fill="${SKIN}"/>
+    <rect x="13" y="10" width="1" height="1" fill="#cbd5e1"/>
+    <rect x="12" y="11" width="3" height="2" fill="#475569"/>
+    <rect x="12" y="11" width="2" height="1" fill="#94a3b8"/>
+    <!-- Pantalón deportivo y zapatillas -->
+    <rect x="5" y="13" width="2" height="1" fill="#1e293b"/>
+    <rect x="9" y="13" width="2" height="1" fill="#1e293b"/>
+    <rect x="5" y="14" width="2" height="1" fill="#ef4444"/>
+    <rect x="9" y="14" width="2" height="1" fill="#ef4444"/>
+  `,
+
+  // 12. Comercial de Nestlé (pelo largo rubio dorado) — blazer azul marino/crema y tableta de chocolate
+  nestle_sales_f: `
+    <rect x="3" y="1" width="10" height="9" fill="${INK}"/>
+    <rect x="2" y="3" width="12" height="9" fill="${INK}"/>
+    <rect x="4" y="9" width="8" height="6" fill="${INK}"/>
+    <!-- Pelo largo rubio dorado -->
+    <rect x="4" y="1" width="8" height="3" fill="#f59e0b"/>
+    <rect x="3" y="3" width="2" height="8" fill="#f59e0b"/>
+    <rect x="11" y="3" width="2" height="8" fill="#f59e0b"/>
+    <rect x="5" y="1" width="6" height="1" fill="#fef08a"/>
+    <rect x="4" y="2" width="5" height="1" fill="#fbbf24"/>
+    <rect x="3" y="4" width="1" height="5" fill="#fde047"/>
+    <rect x="12" y="5" width="1" height="5" fill="#d97706"/>
+    <!-- Cara -->
+    <rect x="5" y="4" width="6" height="4" fill="${SKIN}"/>
+    <rect x="6" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="9" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="7" y="7" width="2" height="1" fill="#e11d48"/>
+    <!-- Blazer elegante azul marino y crema -->
+    <rect x="4" y="9" width="8" height="4" fill="#1e3a8a"/>
+    <rect x="4" y="12" width="8" height="1" fill="#172554"/>
+    <rect x="6" y="9" width="4" height="2" fill="#fef3c7"/>
+    <rect x="7" y="11" width="2" height="2" fill="#fde68a"/>
+    <rect x="5" y="10" width="1" height="1" fill="#fbbf24"/>
+    <rect x="10" y="10" width="1" height="1" fill="#fef3c7"/>
+    <!-- Tableta de chocolate en la mano -->
+    <rect x="12" y="8" width="4" height="6" fill="${INK}"/>
+    <rect x="12" y="9" width="3" height="2" fill="#5c2d16"/>
+    <rect x="12" y="9" width="1" height="1" fill="#8b4513"/>
+    <rect x="14" y="9" width="1" height="1" fill="#8b4513"/>
+    <rect x="13" y="10" width="1" height="1" fill="#3e1d0d"/>
+    <rect x="12" y="11" width="3" height="1" fill="#fef08a"/>
+    <rect x="12" y="12" width="3" height="1" fill="#dc2626"/>
+    <!-- Piernas y zapatos -->
+    <rect x="5" y="13" width="2" height="1" fill="#1e3a8a"/>
+    <rect x="9" y="13" width="2" height="1" fill="#1e3a8a"/>
+    <rect x="5" y="14" width="2" height="1" fill="#d97706"/>
+    <rect x="9" y="14" width="2" height="1" fill="#d97706"/>
+  `,
+
+  // 13. Experta en Arte (tez pálida, pelo muy largo negro) — boina y jersey negro/fucsia, paleta y pincel
+  art_expert_f: `
+    <rect x="6" y="0" width="4" height="1" fill="${INK}"/>
+    <rect x="4" y="1" width="9" height="2" fill="${INK}"/>
+    <rect x="3" y="2" width="10" height="2" fill="${INK}"/>
+    <rect x="2" y="3" width="12" height="11" fill="${INK}"/>
+    <rect x="4" y="9" width="8" height="6" fill="${INK}"/>
+    <!-- Boina artística fucsia -->
+    <rect x="7" y="0" width="2" height="1" fill="#be185d"/>
+    <rect x="5" y="1" width="7" height="2" fill="#ec4899"/>
+    <rect x="6" y="1" width="4" height="1" fill="#f9a8d4"/>
+    <rect x="11" y="2" width="2" height="1" fill="#be185d"/>
+    <!-- Pelo muy largo negro cayendo hasta abajo del torso -->
+    <rect x="4" y="3" width="8" height="1" fill="#18181b"/>
+    <rect x="3" y="3" width="2" height="10" fill="#18181b"/>
+    <rect x="3" y="12" width="1" height="2" fill="#18181b"/>
+    <rect x="11" y="3" width="2" height="10" fill="#18181b"/>
+    <rect x="11" y="12" width="1" height="2" fill="#18181b"/>
+    <rect x="3" y="5" width="1" height="5" fill="#3f3f46"/>
+    <rect x="12" y="5" width="1" height="3" fill="#27272a"/>
+    <!-- Cara de tez pálida -->
+    <rect x="5" y="4" width="6" height="4" fill="#fff1e6"/>
+    <rect x="5" y="7" width="6" height="1" fill="#f3d9ca"/>
+    <rect x="6" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="9" y="5" width="1" height="2" fill="${INK}"/>
+    <rect x="7" y="7" width="2" height="1" fill="#db2777"/>
+    <!-- Jersey artístico negro y fucsia -->
+    <rect x="5" y="9" width="6" height="4" fill="#ec4899"/>
+    <rect x="6" y="9" width="4" height="1" fill="#18181b"/>
+    <rect x="5" y="11" width="6" height="1" fill="#be185d"/>
+    <rect x="6" y="12" width="4" height="1" fill="#18181b"/>
+    <!-- Paleta de pintura y pincel en la mano -->
+    <rect x="13" y="6" width="3" height="3" fill="${INK}"/>
+    <rect x="12" y="8" width="4" height="6" fill="${INK}"/>
+    <rect x="14" y="7" width="1" height="1" fill="#ec4899"/>
+    <rect x="14" y="8" width="1" height="1" fill="#92400e"/>
+    <rect x="12" y="9" width="3" height="4" fill="#d97706"/>
+    <rect x="12" y="9" width="2" height="3" fill="#f59e0b"/>
+    <rect x="12" y="9" width="1" height="1" fill="#ef4444"/>
+    <rect x="14" y="9" width="1" height="1" fill="#fde047"/>
+    <rect x="14" y="11" width="1" height="1" fill="#38bdf8"/>
+    <rect x="12" y="11" width="1" height="1" fill="${INK}"/>
+    <!-- Piernas y botines -->
+    <rect x="5" y="13" width="2" height="1" fill="#334155"/>
+    <rect x="9" y="13" width="2" height="1" fill="#334155"/>
+    <rect x="5" y="14" width="2" height="1" fill="#db2777"/>
+    <rect x="9" y="14" width="2" height="1" fill="#db2777"/>
+  `,
+
+  // 14. Personaje X — silueta misteriosa con capucha índigo y signo ? dorado brillante
   mystery_x: `
     <rect x="4" y="1" width="8" height="2" fill="${INK}"/>
     <rect x="3" y="2" width="10" height="13" fill="${INK}"/>

@@ -90,6 +90,11 @@ class SoundEngine {
     this.playTone({ freq: 1046.5, duration: 0.14, type: 'triangle', gain: 0.12, delay: 0.12 });
   }
 
+  playTick() {
+    // Clic sutil estilo 8-bit al seleccionar personaje u opciones de menú
+    this.playTone({ freq: 660, endFreq: 880, duration: 0.04, type: 'square', gain: 0.045 });
+  }
+
   playDiceTick() {
     const f = 320 + Math.random() * 260;
     this.playTone({ freq: f, endFreq: f * 0.65, duration: 0.045, type: 'square', gain: 0.05 });

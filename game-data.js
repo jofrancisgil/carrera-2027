@@ -731,6 +731,27 @@ export const CHARACTERS = [
     accent: '#334155'
   },
   {
+    id: 'gym_boss_m',
+    name: 'Gym Boss',
+    shortName: 'Gym Boss',
+    emoji: '💪',
+    accent: '#ef4444'
+  },
+  {
+    id: 'nestle_sales_f',
+    name: 'Comercial de Nestlé',
+    shortName: 'Comercial Nestlé',
+    emoji: '🍫',
+    accent: '#f59e0b'
+  },
+  {
+    id: 'art_expert_f',
+    name: 'Experta en Arte',
+    shortName: 'Experta en Arte',
+    emoji: '🎨',
+    accent: '#ec4899'
+  },
+  {
     id: 'mystery_x',
     name: 'Personaje X',
     shortName: 'Personaje X',

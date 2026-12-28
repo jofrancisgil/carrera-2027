@@ -213,6 +213,9 @@ body.mobile-body {
   text-align: center;
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08);
   transition: transform 0.1s steps(2), background 0.12s ease;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .character-choice:active {
@@ -553,13 +556,13 @@ body.mobile-body {
   line-height: 1.3;
 }
 
-.mg-trivia-grid {
+.mg-trivia-options {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.mg-trivia-btn {
+.mg-trivia-opt {
   width: 100%;
   display: flex;
   align-items: center;
@@ -567,27 +570,51 @@ body.mobile-body {
   padding: 12px 12px;
   background: #101b36;
   border: 3px solid var(--ink);
-  box-shadow: var(--px-shadow-sm);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08), var(--px-shadow-sm);
   color: var(--text-main);
   font-size: 1rem;
   font-weight: 700;
   text-align: left;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  transition: transform 0.08s steps(2), background 0.12s ease, border-color 0.12s ease;
 }
 
-.mg-trivia-btn.is-correct {
+.mg-trivia-opt:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.mg-trivia-opt:disabled {
+  cursor: default;
+}
+
+.mg-trivia-opt.is-correct {
   background: #15803d;
   border-color: #86efac;
+  color: #ecfdf5;
 }
 
-.mg-trivia-btn.is-wrong {
+.mg-trivia-opt.is-correct .mg-trivia-letter {
+  background: #4ade80;
+  color: #052e16;
+}
+
+.mg-trivia-opt.is-wrong {
   background: #9f1239;
   border-color: #fda4af;
+  color: #fff1f2;
+}
+
+.mg-trivia-opt.is-wrong .mg-trivia-letter {
+  background: #fb7185;
+  color: #2c0713;
 }
 
 .mg-trivia-letter {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   background: var(--gold-400);
   border: 2px solid var(--ink);
   color: #140e24;
@@ -598,69 +625,132 @@ body.mobile-body {
   flex-shrink: 0;
 }
 
-/* Brindis Perfecto */
-.mg-balance-track {
+.mg-trivia-feedback {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 3px solid var(--ink);
+  box-shadow: var(--px-shadow-sm);
+  font-weight: 700;
+  text-align: center;
+  font-size: 0.96rem;
+}
+
+.mg-trivia-feedback.is-correct {
+  background: #14532d;
+  border-color: #86efac;
+  color: #dcfce7;
+}
+
+.mg-trivia-feedback.is-wrong {
+  background: #7f102c;
+  border-color: #fda4af;
+  color: #ffe4e6;
+}
+
+/* Brindis Perfecto (TOAST_BALANCE) */
+.mg-toast-readout {
+  font-family: var(--font-pixel);
+  font-size: 1.55rem;
+  color: var(--gold-300);
+  padding: 12px 10px;
+  background: #0b1630;
+  border: 3px solid var(--gold-400);
+  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.45);
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-toast-track-wrap {
+  position: relative;
+  padding: 16px 24px 8px;
+  margin-bottom: 10px;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.mg-toast-rail {
   position: relative;
   width: 100%;
-  height: 44px;
+}
+
+.mg-toast-track {
+  position: relative;
+  width: 100%;
+  height: 42px;
   background: #0b1630;
   border: 3px solid var(--ink);
-  margin: 14px 0 8px;
+  box-shadow:
+    inset 0 3px 0 rgba(0, 0, 0, 0.5),
+    var(--px-shadow-sm);
   overflow: hidden;
 }
 
-.mg-balance-rail {
-  position: relative;
-  width: calc(100% - 36px);
-  height: 100%;
-  margin: 0 auto;
-}
-
-.mg-balance-zone {
+.mg-toast-zone {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 44%;
   width: 12%;
-  background: var(--gold-400);
+  background: linear-gradient(
+    90deg,
+    rgba(246, 188, 39, 0.32),
+    rgba(255, 224, 102, 0.88),
+    rgba(246, 188, 39, 0.32)
+  );
   border-left: 2px solid #fff2a6;
   border-right: 2px solid #fff2a6;
 }
 
-.mg-balance-center-line {
+.mg-toast-center-line {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 50%;
-  width: 2px;
-  background: #140e24;
+  width: 3px;
   transform: translateX(-50%);
+  background: #fffbeb;
+  box-shadow: 0 0 8px #fde047;
 }
 
-.mg-balance-cursor {
+.mg-toast-cursor {
   position: absolute;
   top: 50%;
   left: 0%;
   transform: translate(-50%, -50%);
-  font-size: 1.7rem;
+  width: 46px;
+  height: 46px;
+  background: var(--gold-400);
+  border: 3px solid var(--ink);
+  box-shadow:
+    inset 0 3px 0 #fff2a6,
+    inset 0 -3px 0 #b87308,
+    2px 2px 0 #0b0717;
+  display: grid;
+  place-items: center;
+  font-size: 1.5rem;
   line-height: 1;
   pointer-events: none;
+  will-change: left;
+  z-index: 2;
 }
 
-.mg-balance-labels {
+.mg-toast-labels {
   display: flex;
   justify-content: space-between;
   font-family: var(--font-pixel);
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   color: var(--text-muted);
-  margin-bottom: 14px;
+  margin-top: 10px;
 }
 
-.mg-balance-readout {
+.mg-toast-btn {
+  width: 100%;
+  min-height: 124px;
   font-family: var(--font-pixel);
   font-size: 1.05rem;
-  color: var(--gold-300);
-  margin-bottom: 8px;
+  line-height: 1.4;
+  touch-action: manipulation;
+  user-select: none;
 }
 
 .mg-reward-badge {
@@ -833,3 +923,60 @@ body.mobile-body {
   background: #7f102c;
 }
 
+/* Pantalla breve de explicación inicial (GAME_INTRO) */
+.m-intro-card {
+  border-color: var(--gold-300);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.m-intro-title {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-pixel);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--gold-300);
+  text-shadow: 2px 2px 0 #0b0717;
+}
+
+.m-intro-rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.m-intro-rules li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  background: #0b1630;
+  border: 2px solid var(--ink);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.06);
+  font-size: 0.94rem;
+  line-height: 1.3;
+  color: var(--text-main);
+}
+
+.m-intro-rules strong {
+  color: var(--gold-300);
+}
+
+.m-intro-ico {
+  font-size: 1.35rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.m-intro-foot {
+  margin: 2px 0 0;
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: #86efac;
+}

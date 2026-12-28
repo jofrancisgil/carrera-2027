@@ -191,36 +191,58 @@ els.audioBtn.addEventListener('click', () => {
 updateAudioBtn();
 
 function renderCharacterPicker() {
+  if (!els.characterGrid) return;
   const chosen = getCharacterById(selectedCharacterId) || CHARACTERS[0];
+  selectedCharacterId = chosen.id;
+
   if (els.selectedCharBadge) {
     els.selectedCharBadge.textContent = chosen.name;
   }
 
-  els.characterGrid.innerHTML = CHARACTERS.map((char) => {
-    const isSel = char.id === selectedCharacterId;
-    const sprite = getCharacterSprite(char.id) || escapeHtml(char.emoji);
-    return `
-      <button
-        type="button"
-        class="character-choice ${isSel ? 'is-selected' : ''}"
-        style="--char-accent: ${char.accent};"
-        data-char-id="${escapeHtml(char.id)}"
-        role="radio"
-        aria-checked="${isSel ? 'true' : 'false'}"
-        aria-label="${escapeHtml(char.name)}"
-      >
-        <span class="character-choice-sprite">${sprite}</span>
-        <span class="character-choice-name">${escapeHtml(char.shortName)}</span>
-      </button>
-    `;
-  }).join('');
-
-  els.characterGrid.querySelectorAll('.character-choice').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      selectedCharacterId = btn.dataset.charId;
-      soundEngine.playTick();
-      renderCharacterPicker();
+  if (els.characterGrid.children.length !== CHARACTERS.length) {
+    els.characterGrid.innerHTML = CHARACTERS.map((char) => {
+      const isSel = char.id === selectedCharacterId;
+      const sprite = getCharacterSprite(char.id) || escapeHtml(char.emoji);
+      return `
+        <button
+          type="button"
+          class="character-choice ${isSel ? 'is-selected' : ''}"
+          style="--char-accent: ${char.accent};"
+          data-char-id="${escapeHtml(char.id)}"
+          role="radio"
+          aria-checked="${isSel ? 'true' : 'false'}"
+          aria-label="${escapeHtml(char.name)}"
+        >
+          <span class="character-choice-sprite">${sprite}</span>
+          <span class="character-choice-name">${escapeHtml(char.shortName)}</span>
+        </button>
+      `;
+    }).join('');
+  } else {
+    els.characterGrid.querySelectorAll('.character-choice').forEach((btn) => {
+      const isSel = btn.dataset.charId === selectedCharacterId;
+      btn.classList.toggle('is-selected', isSel);
+      btn.setAttribute('aria-checked', isSel ? 'true' : 'false');
     });
+  }
+}
+
+if (els.characterGrid) {
+  els.characterGrid.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.character-choice');
+    if (!btn || !els.characterGrid.contains(btn)) return;
+    const nextCharId = btn.dataset.charId;
+    if (!nextCharId || !getCharacterById(nextCharId)) return;
+    selectedCharacterId = nextCharId;
+    renderCharacterPicker();
+    vibrate(15);
+    try {
+      if (typeof soundEngine.playTick === 'function') {
+        soundEngine.playTick();
+      }
+    } catch {
+      // Ignorar errores de audio para no bloquear la selección
+    }
   });
 }
 
@@ -325,6 +347,13 @@ async function connectToRoom(roomCode, playerId, name, characterId, isReconnect 
       joinedAt: Date.now(),
       connected: true
     });
+  } else if (!isReconnect) {
+    await client.updatePath(`players/${playerId}`, {
+      name,
+      emoji: resolvedEmoji,
+      characterId: resolvedCharId,
+      connected: true
+    });
   } else {
     await client.updatePath(`players/${playerId}`, {
       connected: true
@@ -336,13 +365,12 @@ async function connectToRoom(roomCode, playerId, name, characterId, isReconnect 
   activeClient = client;
   myRoomCode = roomCode;
   myPlayerId = playerId;
-  saveSession(
-    roomCode,
-    playerId,
-    existingPlayer?.name || name,
-    existingPlayer?.emoji || resolvedEmoji,
-    existingPlayer?.characterId || resolvedCharId
-  );
+  const savedName = isReconnect ? (existingPlayer?.name || name) : name;
+  const savedEmoji = isReconnect ? (existingPlayer?.emoji || resolvedEmoji) : resolvedEmoji;
+  const savedCharId = isReconnect ? (existingPlayer?.characterId || resolvedCharId) : resolvedCharId;
+  selectedCharacterId = savedCharId;
+  renderCharacterPicker();
+  saveSession(roomCode, playerId, savedName, savedEmoji, savedCharId);
 
   els.joinView.classList.add('hidden');
   els.playView.classList.remove('hidden');
@@ -503,7 +531,8 @@ function renderPlayerState(state) {
 
   cleanupMinigameLoop();
 
-  const stageKey = `${status}|${activePlayerId}|${pending?.type || ''}|${pending?.playerId || ''}|${pending?.startedAt || ''}|${selectedSwapTargetGiftId || ''}|${state.winnerId || ''}`;
+  const lobbyCount = status === 'LOBBY' ? Object.keys(playersMap).length : '';
+  const stageKey = `${status}|${lobbyCount}|${activePlayerId}|${pending?.type || ''}|${pending?.playerId || ''}|${pending?.startedAt || ''}|${selectedSwapTargetGiftId || ''}|${state.winnerId || ''}`;
   if (renderedStageKey === stageKey) return;
   renderedStageKey = stageKey;
 
@@ -514,8 +543,24 @@ function renderPlayerState(state) {
         <div style="font-size: 3rem; margin-bottom: 6px;">🏝️</div>
         <h2 style="margin:0 0 8px 0; font-family: var(--font-pixel); font-size:0.95rem; color: var(--gold-300);">¡En el Puerto!</h2>
         <p style="margin:0; color: var(--text-muted); line-height: 1.4;">
-          Mira tu avatar en la TV. Hay <strong>${count}</strong> ${count === 1 ? 'jugador' : 'jugadores'} listos para zarpar por la Isla Pixel Party.
+          Mira tu avatar en la TV. Hay <strong>${count}</strong> ${count === 1 ? 'jugador listo' : 'jugadores listos'} para zarpar por la Isla Pixel Party.
         </p>
+      </div>
+    `;
+    return;
+  }
+
+  if (status === 'GAME_INTRO') {
+    els.stage.innerHTML = `
+      <div class="m-card m-intro-card">
+        <h2 class="m-intro-title">📜 Cómo se juega</h2>
+        <ul class="m-intro-rules">
+          <li><span class="m-intro-ico" aria-hidden="true">🎲</span><span><strong>Tira el dado</strong> en tu turno para recorrer la isla.</span></li>
+          <li><span class="m-intro-ico" aria-hidden="true">🎁</span><span><strong>Cofre Móvil</strong> abre regalos al pasar o caer en él.</span></li>
+          <li><span class="m-intro-ico" aria-hidden="true">⭐</span><span><strong>3 minijuegos = regalo</strong> extra para tu botín.</span></li>
+          <li><span class="m-intro-ico" aria-hidden="true">🔒</span><span><strong>2 robos bloquean</strong> un regalo para siempre.</span></li>
+        </ul>
+        <p class="m-intro-foot">Mira la TV · ¡Empezamos enseguida!</p>
       </div>
     `;
     return;
