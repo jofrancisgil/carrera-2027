@@ -530,6 +530,9 @@ function renderPlayerState(state) {
   }
 
   cleanupMinigameLoop();
+  if (status !== 'SWAP_SELECTION') {
+    selectedSwapTargetGiftId = null;
+  }
 
   const lobbyCount = status === 'LOBBY' ? Object.keys(playersMap).length : '';
   const stageKey = `${status}|${lobbyCount}|${activePlayerId}|${pending?.type || ''}|${pending?.playerId || ''}|${pending?.startedAt || ''}|${selectedSwapTargetGiftId || ''}|${state.winnerId || ''}`;
@@ -712,6 +715,109 @@ function renderPlayerState(state) {
           <div style="display:flex; justify-content:center; margin-bottom:6px;">${actor ? renderAvatarHtml(actor, 'char-avatar--lg') : '<span style="font-size:2.6rem;">🦊</span>'}</div>
           <h2 style="margin:6px 0; font-family:var(--font-pixel); font-size:0.88rem; color:#fda4af;">¡Alerta de robo!</h2>
           <p style="margin:0; color:var(--text-muted);">${actor ? escapeHtml(actor.name) : 'Un jugador'} está eligiendo qué regalo desbloqueado robar…</p>
+        </div>
+      `;
+    }
+    return;
+  }
+
+  if (status === 'SWAP_SELECTION' && pending) {
+    if (pending.playerId === myPlayerId) {
+      vibrate([100, 50, 100]);
+      const mySwappable = Object.values(state.gifts || {})
+        .filter((g) => g.ownerId === myPlayerId && !g.locked)
+        .sort((a, b) => Number(a.id) - Number(b.id));
+      const otherSwappable = Object.values(state.gifts || {})
+        .filter((g) => g.ownerId && g.ownerId !== myPlayerId && !g.locked)
+        .sort((a, b) => Number(a.id) - Number(b.id));
+
+      const chosenMyGiftId = mySwappable.length === 1
+        ? Number(mySwappable[0].id)
+        : (mySwappable.some((g) => Number(g.id) === Number(selectedSwapTargetGiftId))
+            ? Number(selectedSwapTargetGiftId)
+            : null);
+
+      if (!chosenMyGiftId) {
+        els.stage.innerHTML = `
+          <div class="m-card" style="border-color: #2dd4bf;">
+            <h2 style="margin:0 0 6px 0; font-family: var(--font-pixel); font-size:0.86rem; color: #5eead4;">🔄 Cambio de Regalos</h2>
+            <p style="margin:0 0 12px 0; font-size:0.92rem; color: var(--text-muted);">
+              Paso 1/2 · Elige cuál de <strong>TUS regalos</strong> vas a entregar:
+            </p>
+            <div class="m-choice-list">
+              ${mySwappable.map((g) => `
+                <button class="m-choice-btn" type="button" data-swap-my-id="${g.id}">
+                  <span>${escapeHtml(g.icon || '🎁')} ${escapeHtml(g.label)}</span>
+                  <span style="color: #5eead4;">Elegir →</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+        els.stage.querySelectorAll('[data-swap-my-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedSwapTargetGiftId = Number(btn.dataset.swapMyId);
+            try { soundEngine.playTick(); } catch {}
+            renderPlayerState(latestState || state);
+          });
+        });
+      } else {
+        const myGiftObj = mySwappable.find((g) => Number(g.id) === chosenMyGiftId);
+        els.stage.innerHTML = `
+          <div class="m-card" style="border-color: #2dd4bf;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+              <h2 style="margin:0; font-family: var(--font-pixel); font-size:0.84rem; color: #5eead4;">🔄 Cambio de Regalos</h2>
+              ${mySwappable.length > 1 ? `<button id="m-swap-back-btn" class="m-link-btn" type="button">← Otra caja</button>` : ''}
+            </div>
+            <p style="margin:0 0 12px 0; font-size:0.92rem; color: var(--text-muted);">
+              Entregas <strong>${escapeHtml(myGiftObj?.icon || '🎁')} ${escapeHtml(myGiftObj?.label || 'tu regalo')}</strong>. Elige con qué jugador intercambiarlo:
+            </p>
+            <div class="m-choice-list">
+              ${otherSwappable.map((g) => {
+                const owner = playersMap[g.ownerId];
+                return `
+                  <button class="m-choice-btn" type="button" data-swap-target-id="${g.id}">
+                    <div>
+                      <div>${escapeHtml(g.icon || '🎁')} ${escapeHtml(g.label)}</div>
+                      <div class="m-choice-sub">De ${owner ? `${renderAvatarHtml(owner, 'char-avatar--xs')} ${escapeHtml(owner.name)}` : '?'}</div>
+                    </div>
+                    <span style="font-size:0.84rem; color:#5eead4;">Cambiar 🔄</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+        const backBtn = document.getElementById('m-swap-back-btn');
+        if (backBtn) {
+          backBtn.addEventListener('click', () => {
+            selectedSwapTargetGiftId = null;
+            renderPlayerState(latestState || state);
+          });
+        }
+        els.stage.querySelectorAll('[data-swap-target-id]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            vibrate([80, 40, 80]);
+            soundEngine.playGiftTeleport();
+            const targetGiftId = Number(btn.dataset.swapTargetId);
+            selectedSwapTargetGiftId = null;
+            await activeClient.setPath('inputs/swapChoice', {
+              playerId: myPlayerId,
+              myGiftId: chosenMyGiftId,
+              targetGiftId,
+              nonce: createNonce(),
+              at: Date.now()
+            });
+          });
+        });
+      }
+    } else {
+      const actor = playersMap[pending.playerId];
+      els.stage.innerHTML = `
+        <div class="m-card" style="text-align:center; border-color: rgba(45, 212, 191, 0.55);">
+          <div style="display:flex; justify-content:center; margin-bottom:6px;">${actor ? renderAvatarHtml(actor, 'char-avatar--lg') : '<span style="font-size:2.6rem;">🔄</span>'}</div>
+          <h2 style="margin:6px 0; font-family:var(--font-pixel); font-size:0.88rem; color:#5eead4;">¡Cambio de Regalos!</h2>
+          <p style="margin:0; color:var(--text-muted);">${actor ? escapeHtml(actor.name) : 'Un jugador'} está eligiendo con quién intercambiar su regalo…</p>
         </div>
       `;
     }

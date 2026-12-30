@@ -154,7 +154,27 @@ export const PIXEL_SPRITES = {
     <rect x="7" y="7" width="2" height="2" fill="#e11d48"/>
     <rect x="4" y="10" width="2" height="2" fill="#140e24"/>
     <rect x="10" y="10" width="2" height="2" fill="#140e24"/>
-  `, 'px-dice')
+  `, 'px-dice'),
+
+  // Flechas de intercambio pixel art (casilla Cambio de Regalos)
+  swap: makeSvg(`
+    <!-- Flecha superior derecha -->
+    <rect x="2" y="3" width="9" height="4" fill="#140e24"/>
+    <rect x="8" y="1" width="4" height="8" fill="#140e24"/>
+    <rect x="12" y="3" width="2" height="4" fill="#140e24"/>
+    <rect x="3" y="4" width="7" height="2" fill="#5eead4"/>
+    <rect x="9" y="2" width="2" height="6" fill="#99f6e4"/>
+    <rect x="11" y="3" width="1" height="4" fill="#5eead4"/>
+    <rect x="12" y="4" width="1" height="2" fill="#ffffff"/>
+    <!-- Flecha inferior izquierda -->
+    <rect x="5" y="9" width="9" height="4" fill="#140e24"/>
+    <rect x="4" y="7" width="4" height="8" fill="#140e24"/>
+    <rect x="2" y="9" width="2" height="4" fill="#140e24"/>
+    <rect x="6" y="10" width="7" height="2" fill="#ffd95a"/>
+    <rect x="5" y="8" width="2" height="6" fill="#fff2a6"/>
+    <rect x="4" y="9" width="1" height="4" fill="#ffd95a"/>
+    <rect x="3" y="10" width="1" height="2" fill="#ffffff"/>
+  `, 'px-swap')
 };
 
 /**
@@ -193,6 +213,8 @@ export function getTileSprite(tileType) {
       return PIXEL_SPRITES.anchor;
     case 'STEAL':
       return PIXEL_SPRITES.steal;
+    case 'SWAP':
+      return PIXEL_SPRITES.swap;
     case 'EVENT':
       return PIXEL_SPRITES.event;
     case 'MINIGAME':

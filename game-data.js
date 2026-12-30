@@ -59,6 +59,13 @@ export const TILE_TYPES = {
     colorClass: 'tile-steal',
     description: '¡Roba un regalo desbloqueado a otro jugador!'
   },
+  SWAP: {
+    key: 'SWAP',
+    name: 'Cambio de Regalos',
+    badge: 'Cambio',
+    colorClass: 'tile-swap',
+    description: '¡Cambia tu regalo con otro jugador que también tenga regalos!'
+  },
   EVENT: {
     key: 'EVENT',
     name: 'Tótem Tiki',
@@ -104,7 +111,7 @@ export const BOARD_TILES = [
   { index: 16, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
   { index: 17, type: 'NORMAL',   label: 'Arrecife',     icon: '🐚' },
   { index: 18, type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
-  { index: 19, type: 'NORMAL',   label: 'Cabo Palmera', icon: '🌴' },
+  { index: 19, type: 'NORMAL',   label: 'Cabo Palma',   icon: '🌴' },
   { index: 20, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
   { index: 21, type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
   { index: 22, type: 'NORMAL',   label: 'Duna Dorada',  icon: '☀️' },
@@ -114,7 +121,7 @@ export const BOARD_TILES = [
   { index: 26, type: 'NORMAL',   label: 'Isla Coco',    icon: '🥥' },
 
   { index: 27, type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
-  { index: 28, type: 'NORMAL',   label: 'Mirador Azul', icon: '🌊' },
+  { index: 28, type: 'SWAP',     label: 'Cambio',       icon: '🔄' },
   { index: 29, type: 'EVENT',    label: 'Tótem Tiki',   icon: '🗿' },
   { index: 30, type: 'MINIGAME', label: 'Arcade',       icon: '🎮' },
   { index: 31, type: 'NORMAL',   label: 'Faro 2027',    icon: '🗼' }
@@ -669,8 +676,8 @@ export const CHARACTERS = [
   },
   {
     id: 'accountant_f',
-    name: 'La contable',
-    shortName: 'La Contable',
+    name: 'Asesora Fiscal',
+    shortName: 'Asesora Fiscal',
     emoji: '🧮',
     accent: '#059669'
   },
@@ -683,8 +690,8 @@ export const CHARACTERS = [
   },
   {
     id: 'locksmith_m',
-    name: 'El cerrajero',
-    shortName: 'El Cerrajero',
+    name: 'Cajas Fuertes',
+    shortName: 'Cajas Fuertes',
     emoji: '🔑',
     accent: '#d97706'
   },
@@ -697,8 +704,8 @@ export const CHARACTERS = [
   },
   {
     id: 'tax_inspector_m',
-    name: 'Inspector de Hacienda',
-    shortName: 'Hacienda',
+    name: 'Inspector de hacienda',
+    shortName: 'Inspector de hacienda',
     emoji: '💼',
     accent: '#475569'
   },
@@ -711,15 +718,15 @@ export const CHARACTERS = [
   },
   {
     id: 'hospital_m',
-    name: 'Trabajador de hospital',
-    shortName: 'Hospital',
+    name: 'El Celador',
+    shortName: 'El Celador',
     emoji: '🏥',
     accent: '#0284c7'
   },
   {
     id: 'cafe_f',
-    name: 'Dependienta de cafetería',
-    shortName: 'Cafetería',
+    name: 'Camarera simpática',
+    shortName: 'Camarera simpática',
     emoji: '☕',
     accent: '#b45309'
   },

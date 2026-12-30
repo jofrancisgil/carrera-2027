@@ -513,6 +513,18 @@ function getStealableGifts(state, thiefId) {
   );
 }
 
+function getPlayerSwappableGifts(state, playerId) {
+  return Object.values(state.gifts || {}).filter(
+    (g) => g.ownerId === playerId && !g.locked
+  );
+}
+
+function getOtherSwappableGifts(state, playerId) {
+  return Object.values(state.gifts || {}).filter(
+    (g) => g.ownerId && g.ownerId !== playerId && !g.locked
+  );
+}
+
 function hasAnyStealOpportunity(state) {
   const players = Object.keys(state.players || {});
   if (players.length < 2) return false;
@@ -1138,6 +1150,10 @@ function renderRoom(state) {
       const actor = playersMap[state.pendingAction.playerId];
       els.statusText.textContent = `🏴‍☠️ ¡${actor ? actor.emoji + ' ' + actor.name : ''} va a ROBAR!`;
       els.activeTurnText.textContent = `¡Cala Pirata! Eligiendo objetivo…`;
+    } else if (status === 'SWAP_SELECTION' && state.pendingAction) {
+      const actor = playersMap[state.pendingAction.playerId];
+      els.statusText.textContent = `🔄 ¡${actor ? actor.emoji + ' ' + actor.name : ''} cambia regalo!`;
+      els.activeTurnText.textContent = `¡Cambio de Regalos! Eligiendo intercambio…`;
     } else if (status === 'MINIGAME') {
       els.statusText.textContent = `🎮 Arena Arcade en curso`;
       els.activeTurnText.textContent = `¡Minijuego grupal!`;
@@ -1469,6 +1485,43 @@ async function startStealAction(playerId, reason, fromMinigame = false) {
   });
 }
 
+async function startSwapAction(playerId, reason) {
+  const latest = await client.getOnce('');
+  if (!latest) return;
+  const myGifts = getPlayerSwappableGifts(latest, playerId);
+  const otherGifts = getOtherSwappableGifts(latest, playerId);
+
+  if (myGifts.length === 0 || otherGifts.length === 0) {
+    const actor = latest.players?.[playerId];
+    const msg = myGifts.length === 0
+      ? `🔄 ${actor ? actor.name : 'El jugador'} no tiene regalos desbloqueados para cambiar.`
+      : '🔄 Ningún otro jugador tiene regalos desbloqueados para cambiar.';
+    showToast(msg, 'blue', 2600);
+    await client.updatePath('', {
+      minigame: null,
+      activeEvent: null,
+      pendingAction: null
+    });
+    await sleep(2000);
+    await advanceTurn();
+    return;
+  }
+
+  soundEngine.playGiftTeleport();
+  await client.updatePath('', {
+    minigame: null,
+    activeEvent: null,
+    pendingAction: {
+      type: 'SWAP',
+      playerId,
+      reason,
+      startedAt: Date.now()
+    },
+    'meta/status': 'SWAP_SELECTION',
+    'meta/lastUpdated': Date.now()
+  });
+}
+
 async function handleDiceInput(rollInput) {
   if (!rollInput || !rollInput.nonce || processedNonces.has(rollInput.nonce)) return;
   if (!roomState || roomState.meta?.status !== 'BOARD_TURN' || isAnimatingTurn) return;
@@ -1543,6 +1596,12 @@ async function resolveLandedTile(playerId, tile) {
       await triggerRandomEvent(playerId);
       return;
     }
+    if (tile.type === 'SWAP' && getPlayerSwappableGifts(latest, playerId).length > 0 && getOtherSwappableGifts(latest, playerId).length > 0) {
+      showToast(`${pName} cae en #${tile.index} ${tile.icon} ${tile.label} — 🔄 ¡Cambio de Regalos!`, 'blue', 2400);
+      await sleep(1350);
+      await startSwapAction(playerId, '🔄 ¡Cambio de Regalos! Intercambia tu regalo con otro jugador.');
+      return;
+    }
     showToast(`${pName} cae en #${tile.index} ${tile.icon} ${tile.label} — 🔥 ¡Robo de Última Ronda!`, 'red', 2400);
     await sleep(1350);
     await startStealAction(playerId, '🔥 ¡Última Ronda! Elige un regalo desbloqueado para robar.');
@@ -1554,6 +1613,11 @@ async function resolveLandedTile(playerId, tile) {
       showToast(`${pName} cae en #${tile.index} ${tile.icon} ${tile.label} — ¡A robar!`, 'red', 2400);
       await sleep(1350);
       await startStealAction(playerId, '🏴‍☠️ ¡Cala Pirata! Elige un regalo desbloqueado para robar.');
+      break;
+    case 'SWAP':
+      showToast(`${pName} cae en #${tile.index} ${tile.icon} ${tile.label} — 🔄 ¡Cambio de Regalos!`, 'blue', 2400);
+      await sleep(1350);
+      await startSwapAction(playerId, '🔄 ¡Cambio de Regalos! Elige qué regalo tuyo cambias y con quién.');
       break;
     case 'EVENT':
       showToast(`${pName} cae en #${tile.index} ${tile.icon} ${tile.label} — ¡Evento sorpresa!`, 'purple', 2400);
@@ -1906,6 +1970,47 @@ async function handleStealChoice(input) {
       [`gifts/${gift.id}/ownerId`]: input.playerId,
       [`gifts/${gift.id}/stealCount`]: newCount,
       [`gifts/${gift.id}/locked`]: nowLocked
+    });
+    await sleep(2000);
+    await advanceTurn();
+  } finally {
+    isAnimatingTurn = false;
+  }
+}
+
+async function handleSwapChoice(input) {
+  if (!input || !input.nonce || processedNonces.has(input.nonce)) return;
+  if (!roomState || roomState.meta?.status !== 'SWAP_SELECTION' || isAnimatingTurn) return;
+  const pending = roomState.pendingAction;
+  if (!pending || pending.type !== 'SWAP' || pending.playerId !== input.playerId) return;
+
+  const myGift = roomState.gifts?.[String(input.myGiftId)];
+  const targetGift = roomState.gifts?.[String(input.targetGiftId)];
+  if (!myGift || !targetGift) return;
+  if (myGift.ownerId !== input.playerId || myGift.locked) return;
+  if (!targetGift.ownerId || targetGift.ownerId === input.playerId || targetGift.locked) return;
+
+  processedNonces.add(input.nonce);
+  isAnimatingTurn = true;
+
+  try {
+    const actor = roomState.players?.[input.playerId];
+    const otherId = targetGift.ownerId;
+    const other = roomState.players?.[otherId];
+
+    soundEngine.playGiftTeleport();
+    islandArt.triggerFireworkBurst(2);
+
+    showToast(
+      `🔄 ¡${actor?.name || 'Jugador'} cambia ${myGift.label} por ${targetGift.label} de ${other?.name || 'otro jugador'}!`,
+      'gold',
+      3600
+    );
+
+    await client.updatePath('', {
+      'inputs/swapChoice': null,
+      [`gifts/${myGift.id}/ownerId`]: otherId,
+      [`gifts/${targetGift.id}/ownerId`]: input.playerId
     });
     await sleep(2000);
     await advanceTurn();
@@ -2662,7 +2767,7 @@ async function removePlayer(playerId) {
     patch.dice = null;
     patch.inputs = null;
   } else if (status !== 'LOBBY') {
-    if ((status === 'CHEST_SELECTION' || status === 'STEAL_SELECTION') && wasPendingActor) {
+    if ((status === 'CHEST_SELECTION' || status === 'STEAL_SELECTION' || status === 'SWAP_SELECTION') && wasPendingActor) {
       patch['meta/status'] = 'BOARD_TURN';
       patch.pendingAction = null;
       patch.inputs = null;
@@ -2980,6 +3085,8 @@ async function connectToRoom(targetCode) {
       handleChestChoice(state.inputs.chestChoice);
     } else if (status === 'STEAL_SELECTION' && state.inputs?.stealChoice) {
       handleStealChoice(state.inputs.stealChoice);
+    } else if (status === 'SWAP_SELECTION' && state.inputs?.swapChoice) {
+      handleSwapChoice(state.inputs.swapChoice);
     } else if (status === 'MINIGAME' && state.minigame?.phase === 'PLAYING') {
       const turnOrder = normalizeTurnOrder(state.turnOrder, state.players || {});
       const results = state.minigame.results || {};

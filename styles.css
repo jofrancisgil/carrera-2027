@@ -233,6 +233,13 @@ select {
   --tile-bot: #650f24;
 }
 
+.tile-swap {
+  --tile-accent: #5eead4;
+  --tile-fill: #0f766e;
+  --tile-top: #2dd4bf;
+  --tile-bot: #115e59;
+}
+
 .tile-event {
   --tile-accent: #d8b4fe;
   --tile-fill: #6928a6;
